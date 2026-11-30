@@ -18,6 +18,9 @@
 # (2) the draw distance drops step by step in scenes that miss 20 FPS (down to 75% of 0.35) and
 # comes back with headroom (gta4_dynamic_draw_distance, now measured against the 20 FPS limit);
 # the 30 FPS guard stays off; (3) a light radar/GPS log (ps4_radar_trace).
+# Log 011 (test 7): the priority change made hitches 3-4x more frequent (284 in 11 min vs 47 in 6)
+# and audio gaps longer; the dynamic draw distance kept changing every few seconds (pop-in when
+# standing still) without lifting heavy scenes above ~15-17 FPS. Both are OFF again below.
 # To undo one: (1) ps4_guest_raised_priority = 0, (2) gta4_dynamic_draw_distance = false,
 # (3) ps4_radar_trace = false.
 # Every guest thread's start address is logged once, and the profiler stays on.
@@ -54,8 +57,8 @@ ps4_audio_worker_cores = 95
 ps4_audio_thread_priority = 448
 ps4_audio_mix_wait_spin_us = 6000
 ps4_xma_decoder_pool_ready = 10
-ps4_guest_raised_priority = 640
-gta4_dynamic_draw_distance = true
+ps4_guest_raised_priority = 0
+gta4_dynamic_draw_distance = false
 gta4_dynamic_draw_distance_min = 0.75
 gta4_fps_guard = 0
 ps4_radar_trace = true
