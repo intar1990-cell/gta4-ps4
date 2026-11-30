@@ -72,6 +72,7 @@ void SampleAllThreads();
 // the stack samples). Cheap enough to leave running.
 void ProfileTick();
 void ProfileReport();
+void ProfileSlowFrame(uint64_t from_ms, uint64_t to_ms, uint64_t frame);
 // A host fault no handler took (a crash in some thread): the first one is
 // written to the end of the log file with the thread's return addresses
 // (without the heap); the thread then re-faults, and that calls crash_hook.

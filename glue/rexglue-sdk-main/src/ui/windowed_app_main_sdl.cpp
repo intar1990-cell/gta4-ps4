@@ -673,6 +673,9 @@ REXCVAR_DEFINE_BOOL(ps4_cpu_sampler, true, "PS4",
 // [ps4 slim] The freezes (logs 011/012: 200+ frames over 100 ms, most of them
 // the main thread waiting on the game's other threads) are spikes the 30 s
 // profile averages away: while one lasts, where every thread is.
+REXCVAR_DEFINE_BOOL(ps4_slow_frame_report, false, "PS4",
+                    "Per slow frame (150 ms or more between presents): where every thread was "
+                    "during it, from the CPU sampler (ps4_cpu_sampler); 80 at most, 2 s apart");
 REXCVAR_DEFINE_BOOL(ps4_freeze_snapshots, false, "PS4",
                     "When no frame came for 150 ms, log every thread's stack (twice per freeze "
                     "at most, at most every 10 s)");
@@ -700,6 +703,24 @@ static void Ps4Profiler() {
     const bool sampling = REXCVAR_GET(ps4_cpu_sampler);
     std::this_thread::sleep_for(std::chrono::milliseconds(sampling ? 10 : 100));
     if (sampling) ProfileTick();
+    if (sampling && REXCVAR_GET(ps4_slow_frame_report)) {
+      // [ps4 slim] Per slow frame (>= 150 ms between presents): where every
+      // thread was during it, from the profiler's samples.
+      static uint64_t seen_frames = 0, last_present_ms = 0, last_report_ms = 0;
+      static uint32_t reports = 0;
+      const uint64_t frames = rex::frame_stats::g_presents.load(std::memory_order_acquire);
+      const uint64_t now = rex::ps5diag::NowMs();
+      if (frames != seen_frames) {
+        if (seen_frames > 900 && last_present_ms && now - last_present_ms >= 150 && reports < 80 &&
+            now - last_report_ms >= 2000) {
+          ++reports;
+          last_report_ms = now;
+          rex::ps5diag::ProfileSlowFrame(last_present_ms, now, frames);
+        }
+        seen_frames = frames;
+        last_present_ms = now;
+      }
+    }
     if (REXCVAR_GET(ps4_freeze_snapshots)) {
       using namespace rex::frame_stats;
       static uint64_t frozen_frame = 0;

@@ -64,7 +64,10 @@ gta4_dynamic_draw_distance_min = 0.75
 gta4_fps_guard = 0
 ps4_radar_trace = false
 # test 8: during a freeze, log where every thread is (to aim the next speed-up)
-ps4_freeze_snapshots = true
+# test 10: replaced by the slow-frame report (the snapshots paused the sampler mid-freeze)
+ps4_freeze_snapshots = false
+# test 10: per slow frame, where every thread spent it (measuring only)
+ps4_slow_frame_report = true
 # test 9 (freezes): the game's main and render threads and the renderer's two threads get priority
 # over the ~20 game helper threads (set to 0 to switch off)
 ps4_renderer_priority = 600

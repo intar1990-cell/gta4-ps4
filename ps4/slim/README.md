@@ -113,3 +113,5 @@ Log 013 freeze snapshots (24 freezes, ~150 ms each): in 16 the game's render thr
 ## Slim test 10 (settings only)
 
 Log 014 (test 9): 290 hitches >100 ms in 8.5 min (013: 234 in 8 min), 14 over 300 ms (013: 6); main waited 2136 ms/10 s on its helpers (013: 786). Job threads off core 0 starved them: `ps4_other_cores = 0`. Renderer priority stays 600. Blurry until close = LOD from draw distance 0.35 (texture memory 175/384 MB, no pressure): `gta4_draw_distance_scale = 0.6`.
+
+Test 10 build: `ps4_slow_frame_report = true` logs, per frame of 150 ms or more, each thread's sampled places during that frame ("ps4 slow frame"); freeze snapshots off (they paused the sampler). Analysis scripts in `ps4/slim/tools` (symbolize with llvm-nm of the package gta4.elf).

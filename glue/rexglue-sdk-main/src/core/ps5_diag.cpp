@@ -89,6 +89,8 @@ struct ThreadEntry {
   // the one it is charged to (who called the wrapper: std::mutex::lock's
   // caller, not std::mutex::lock).
   uint32_t profile_parent[kProfileSamples] = {};
+  // When each sample was asked for (ProfileTick's NowMs, low 32 bits).
+  uint32_t profile_ms[kProfileSamples] = {};
   std::atomic<uint32_t> profile_count{0};
   uint32_t profile_reported = 0;
   // The CPUs KeepOtherThreadsOn last gave it (0: none yet).
@@ -135,6 +137,7 @@ void NotePassThrough(const void* function, uint32_t bytes) {
   const uint32_t word = uint32_t(reinterpret_cast<uintptr_t>(function) - Anchor() + 0x10000000);
   pass_through[pass_through_count++] = {word, word + bytes};
 }
+std::atomic<uint32_t> g_profile_tick_ms{0};
 bool IsPassThrough(uint32_t word) {
   for (int i = 0; i < pass_through_count; ++i)
     if (word >= pass_through[i].begin && word < pass_through[i].end) return true;
@@ -216,6 +219,7 @@ void SampleHandler(int, siginfo_t*, void* uc) {
       }
     }
     const uint32_t n = e->profile_count.load(std::memory_order_relaxed);
+    e->profile_ms[n % ThreadEntry::kProfileSamples] = g_profile_tick_ms.load(std::memory_order_relaxed);
     e->profile_parent[n % ThreadEntry::kProfileSamples] = parent;
     e->profile[n % ThreadEntry::kProfileSamples] = rel;
     e->profile_count.store(n + 1, std::memory_order_release);
@@ -365,11 +369,56 @@ void InstallSampleHandler() {
 
 void ProfileTick() {
   InstallSampleHandler();
+  g_profile_tick_ms.store(uint32_t(NowMs()), std::memory_order_relaxed);
   const int count = std::min(next_thread.load(), kThreads);
   for (int i = 0; i < count; ++i) {
     ThreadEntry& e = threads[i];
     if (!e.used.load(std::memory_order_acquire) || e.want_stack.load()) continue;
     pthread_kill(e.pthread, SIGPROF);
+  }
+}
+
+// [ps4 slim] Where every thread was during one slow frame: the samples taken
+// between two presents, per thread, the most frequent places (game code by
+// 64-byte block; a library sample as the game code that called it, marked
+// with the top bit), each with its most frequent caller.
+void ProfileSlowFrame(uint64_t from_ms, uint64_t to_ms, uint64_t frame) {
+  const uint32_t from = uint32_t(from_ms), to = uint32_t(to_ms);
+  PS5DIAG_LOG("ps4 slow frame {}: {} ms ({}..{}), samples per thread:", frame, to - from, from, to);
+  const int count = std::min(next_thread.load(), kThreads);
+  for (int i = 0; i < count; ++i) {
+    ThreadEntry& e = threads[i];
+    if (!e.used.load(std::memory_order_acquire)) continue;
+    const uint32_t end = e.profile_count.load(std::memory_order_acquire);
+    const uint32_t span = std::min<uint32_t>(end, 400);
+    std::unordered_map<uint32_t, uint32_t> hits;
+    std::unordered_map<uint64_t, uint32_t> pairs;
+    uint32_t total = 0, inside = 0;
+    for (uint32_t k = end - span; k != end; ++k) {
+      const uint32_t at = e.profile_ms[k % ThreadEntry::kProfileSamples];
+      if (int32_t(at - from) < 0 || int32_t(to - at) < 0) continue;
+      const uint32_t pc = e.profile[k % ThreadEntry::kProfileSamples];
+      ++total;
+      if (!pc) continue;
+      const uint32_t block = pc & 0x80000000u ? pc & 0xFFFFFFC0u : pc & ~63u;
+      if (!(pc & 0x80000000u)) ++inside;
+      ++hits[block];
+      const uint32_t parent = e.profile_parent[k % ThreadEntry::kProfileSamples];
+      if (parent) ++pairs[uint64_t(block) << 32 | (parent & ~63u)];
+    }
+    // threads that ran game code in the frame, or were sampled at least 3 times
+    if (total < 3 || inside == 0) continue;
+    std::vector<std::pair<uint32_t, uint32_t>> top(hits.begin(), hits.end());
+    std::sort(top.begin(), top.end(), [](auto& a, auto& b) { return a.second > b.second; });
+    std::string line;
+    for (size_t t = 0; t < top.size() && t < 6; ++t) {
+      uint32_t best_parent = 0, best = 0;
+      for (const auto& [key, n] : pairs)
+        if (uint32_t(key >> 32) == top[t].first && n > best) best = n, best_parent = uint32_t(key);
+      line += fmt::format(" {:X}<{:X}:{}", top[t].first, best_parent, top[t].second);
+    }
+    PS5DIAG_LOG("ps4 slow frame {}: tid {} {}: {} samples, {} in game code:{}", frame, e.tid, e.what,
+                total, inside, line);
   }
 }
 
