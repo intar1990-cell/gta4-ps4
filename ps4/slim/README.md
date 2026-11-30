@@ -93,3 +93,12 @@ official `LBTY00001`.
 - `ps4_guest_raised_priority = 640`: the game's above-normal threads (job workers) run above the renderer; most hitches in logs 009/010 were the main thread waiting on them (event 82A1300C).
 - `gta4_dynamic_draw_distance = true` (min 0.75): the controller now targets the frame limit (20) instead of 30: it drops after two windows under 18 FPS and recovers at ≥19. `gta4_fps_guard = 0`.
 - `ps4_radar_trace = true`: light radar/GPS log (radar-phase draws plus the section emitters' calls, bounded, no guest memory reads), to find why the GPS route isn't drawn.
+
+## Slim test 8
+
+Log 011 (test 7): the guest priority boost made hitches 3-4x more frequent and the dynamic draw distance caused pop-in; both off.
+Log 012: ~70% of long freezes are the main thread waiting on its own threads; the guest render thread (port command capture) is only ~26% busy on average, so the freezes are spikes.
+- `ps4_freeze_snapshots = true`: when no frame came for 150 ms, every thread's stack (twice per freeze, every 10 s at most).
+- Pipeline cache load/save now logged as warnings on PS4.
+- Flicker test (video: shadows jump, dark patches): `gta4_native_shadow_interval = 1` (was 3), reflections every 2 (was 4).
+- `ps4_audio_mix_wait_spin_us = 3000` (was 6000; the mixer busy-wait took ~12% of a core).

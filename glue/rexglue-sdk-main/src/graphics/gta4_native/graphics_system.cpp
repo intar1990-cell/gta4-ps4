@@ -18619,7 +18619,11 @@ bool Gta4NativeGraphicsSystem::InitializeNativePipelineCache() {
   // (saved at the next checkpoint, with the seed in it)
   if (native_pipeline_cache_seeded_) native_pipeline_cache_generation_.fetch_add(1);
 #endif
+#if REX_PLATFORM_PS4
+  REXLOG_WARN(
+#else
   REXLOG_INFO(
+#endif
       "gta4-native: Vulkan pipeline cache {} ({}){}",
       initial_data.empty() ? "started empty" : "loaded",
       native_pipeline_cache_path_.empty() ? "memory only" : native_pipeline_cache_path_.string(),
@@ -18661,8 +18665,21 @@ void Gta4NativeGraphicsSystem::SaveNativePipelineCache() try {
     }
   }
   if (!complete || !WriteNativeCacheAtomically(native_pipeline_cache_path_, data)) {
+#if REX_PLATFORM_PS4
+    static uint32_t failures = 0;
+    if (failures++ < 4)
+      REXLOG_WARN("gta4-native: pipeline cache not saved ({} bytes, {})", data.size(),
+                  native_pipeline_cache_path_.string());
+#endif
     return;
   }
+#if REX_PLATFORM_PS4
+  {
+    static uint32_t saves = 0;
+    if (saves++ < 20)
+      REXLOG_WARN("gta4-native: pipeline cache saved ({} KB)", data.size() / 1024);
+  }
+#endif
   // A concurrent compiler may have added a newer generation during the copy.
   // A checkpoint only acknowledges the generation it started with.
   if (native_pipeline_compiler_) {

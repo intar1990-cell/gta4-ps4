@@ -1,4 +1,4 @@
-# native-slim.toml - settings for the 'GTA IV (Slim tests 2-7)' install on a base PS4 / PS4 Slim.
+# native-slim.toml - settings for the 'GTA IV (Slim tests 2-8)' install on a base PS4 / PS4 Slim.
 # Read only by the Slim test build; the official install keeps using native.toml.
 # Changes vs. the official native.toml (all aim at fewer draws per frame, the measured CPU limit):
 #   draw distance 0.5 -> 0.35, traffic/parked/ped/scenario densities 0.5 -> 0.35,
@@ -55,13 +55,16 @@ ps4_fps_counter = true
 ps5_audio_frames = 48
 ps4_audio_worker_cores = 95
 ps4_audio_thread_priority = 448
-ps4_audio_mix_wait_spin_us = 6000
+# test 8: was 6000 (frees CPU time; set back to 6000 if the voices get robotic)
+ps4_audio_mix_wait_spin_us = 3000
 ps4_xma_decoder_pool_ready = 10
 ps4_guest_raised_priority = 0
 gta4_dynamic_draw_distance = false
 gta4_dynamic_draw_distance_min = 0.75
 gta4_fps_guard = 0
-ps4_radar_trace = true
+ps4_radar_trace = false
+# test 8: during a freeze, log where every thread is (to aim the next speed-up)
+ps4_freeze_snapshots = true
 
 
 # LXXVII: the PS4 driver reports 0 heap usage, so texture eviction never saw pressure
@@ -83,12 +86,15 @@ gta4_native_shadow_min_indices = 1000
 gta4_frame_limit = 20
 
 # XC-b draw-count sensitivity test: fewer draws (the render thread does ~110 ms of work per frame).
-ps5_environment_reflection_every = 4
-ps5_water_reflection_every = 4
+# test 8: was 4 (flicker test; set back to 4 if FPS drops too much)
+ps5_environment_reflection_every = 2
+# test 8: was 4 (flicker test)
+ps5_water_reflection_every = 2
 
 # XCVIII: redraw the sun shadow map every 2nd frame (hooks drop its draws on rest frames; the
 # renderer skips its clears/resolves so it keeps the last update). 1 = every frame.
-gta4_native_shadow_interval = 3
+# test 8: was 3 (shadows lagged and jumped; set back to 3 if FPS drops too much)
+gta4_native_shadow_interval = 1
 
 
 

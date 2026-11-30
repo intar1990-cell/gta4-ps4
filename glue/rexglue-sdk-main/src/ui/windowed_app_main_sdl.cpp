@@ -670,6 +670,12 @@ int main(int argc, char* argv[]) {
 REXCVAR_DEFINE_BOOL(ps4_cpu_sampler, true, "PS4",
                     "Sample where each thread spends its time (100 times a second) and log the "
                     "busiest code every 30 s");
+// [ps4 slim] The freezes (logs 011/012: 200+ frames over 100 ms, most of them
+// the main thread waiting on the game's other threads) are spikes the 30 s
+// profile averages away: while one lasts, where every thread is.
+REXCVAR_DEFINE_BOOL(ps4_freeze_snapshots, false, "PS4",
+                    "When no frame came for 150 ms, log every thread's stack (twice per freeze "
+                    "at most, at most every 10 s)");
 // The PS5 port's sampling profiler (rex/ps5_diag.h): from 30 s in, signal each
 // registered thread every 10 ms, and log what they were doing every 30 s.
 // Every 10 s it also logs the fault and GPU counters' growth (a write-watch or
@@ -694,6 +700,30 @@ static void Ps4Profiler() {
     const bool sampling = REXCVAR_GET(ps4_cpu_sampler);
     std::this_thread::sleep_for(std::chrono::milliseconds(sampling ? 10 : 100));
     if (sampling) ProfileTick();
+    if (REXCVAR_GET(ps4_freeze_snapshots)) {
+      using namespace rex::frame_stats;
+      static uint64_t frozen_frame = 0;
+      static int snapshots_this_freeze = 0;
+      static int64_t last_snapshot_ns = 0;
+      static uint32_t freezes_logged = 0;
+      const uint64_t frames = g_presents.load(std::memory_order_acquire);
+      const int64_t last_ns = g_last_present_ns.load(std::memory_order_acquire), now_ns = NowNs();
+      const int64_t gap_ms = last_ns ? (now_ns - last_ns) / 1000000 : 0;
+      if (frames != frozen_frame) snapshots_this_freeze = 0;
+      // first at 150 ms, a second one if it still lasts at 450 ms
+      const int64_t due_ms = snapshots_this_freeze == 0 ? 150 : 450;
+      if (frames > 900 && gap_ms >= due_ms && snapshots_this_freeze < 2 && freezes_logged < 24 &&
+          (snapshots_this_freeze == 1 || now_ns - last_snapshot_ns > 10000000000ll)) {
+        if (snapshots_this_freeze == 0) ++freezes_logged;
+        frozen_frame = frames;
+        ++snapshots_this_freeze;
+        last_snapshot_ns = now_ns;
+        REXLOG_WARN("ps4 freeze: no new frame for {} ms after frame {} (freeze {}, snapshot {}):",
+                    gap_ms, frames, freezes_logged, snapshots_this_freeze);
+        SampleAllThreads();
+        REXLOG_WARN("ps4 freeze: snapshot done after {} ms", (NowNs() - now_ns) / 1000000);
+      }
+    }
     if (first_tick) {
       first_tick = false;
       sceKernelDebugOutText(0, "[PS4 prof] first tick done\n");
