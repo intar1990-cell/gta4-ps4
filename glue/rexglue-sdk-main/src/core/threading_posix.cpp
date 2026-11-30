@@ -159,6 +159,12 @@ static inline pid_t rex_system_tid() { return pid_t(syscall(SYS_gettid)); }
 // and one spinning holds the core the other needs)
 REXCVAR_DEFINE_INT32(ps4_audio_wait_spin_us, 40, "PS4",
                      "How long the audio threads' waits watch for a signal before they sleep (us)");
+// [ps4 slim] The game's mixing thread alone: with the audio worker on other
+// cores (ps4_audio_worker_cores) its spin holds a core nothing else needs, and
+// a PS4 wake-up costs a good part of a millisecond of each 5.3 ms sound frame.
+REXCVAR_DEFINE_INT32(ps4_audio_mix_wait_spin_us, -1, "PS4",
+                     "How long the game's mixing thread's waits watch for a signal before they "
+                     "sleep (us; -1: ps4_audio_wait_spin_us)");
 REXCVAR_DEFINE_BOOL(ps4_multiwait_events, true, "PS4",
                     "Untimed waits on several objects sleep until one is signalled instead of "
                     "polling every 1 ms");
@@ -684,9 +690,11 @@ class PosixConditionBase {
     // (the audio threads watch longer: the mixer's hand-offs are every 5.3 ms
     // and a PS4 wake-up costs a good part of a millisecond)
     const uintptr_t self = reinterpret_cast<uintptr_t>(pthread_self());
+    const bool mixer = self == rex::frame_stats::g_audio_mix_thread.load(std::memory_order_relaxed);
+    const int32_t mix_spin_us = REXCVAR_GET(ps4_audio_mix_wait_spin_us);
     const int32_t spin_us =
-        self == rex::frame_stats::g_audio_mix_thread.load(std::memory_order_relaxed) ||
-                self == rex::frame_stats::g_audio_worker_thread.load(std::memory_order_relaxed)
+        mixer && mix_spin_us >= 0 ? mix_spin_us
+        : mixer || self == rex::frame_stats::g_audio_worker_thread.load(std::memory_order_relaxed)
             ? REXCVAR_GET(ps4_audio_wait_spin_us)
             : REXCVAR_GET(ps5_wait_spin_us);
 #else

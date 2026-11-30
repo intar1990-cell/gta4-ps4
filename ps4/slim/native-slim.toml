@@ -1,4 +1,4 @@
-# native-slim.toml - settings for the 'GTA IV (Slim tests 2-5)' install on a base PS4 / PS4 Slim.
+# native-slim.toml - settings for the 'GTA IV (Slim tests 2-6)' install on a base PS4 / PS4 Slim.
 # Read only by the Slim test build; the official install keeps using native.toml.
 # Changes vs. the official native.toml (all aim at fewer draws per frame, the measured CPU limit):
 #   draw distance 0.5 -> 0.35, traffic/parked/ped/scenario densities 0.5 -> 0.35,
@@ -9,6 +9,8 @@
 # Slim test 5: the audio worker runs off the mixer's core (cores 0-4 and 6) at a raised priority,
 # so the two hand each sound frame over without sharing one core. To compare, delete these two
 # lines (ps4_audio_worker_cores, ps4_audio_thread_priority) and restart the game.
+# Slim test 6: the game's mixing thread watches 6 ms for its next request before it sleeps
+# (its own core, so the spin costs nothing else; a PS4 wake-up costs ~0.5 ms of each 5.3 ms frame).
 # Diagnostic session: ps4_cpu_sampler on (100 samples/s per thread, busiest game code logged every 30 s;
 # costs a little FPS). Set it back to false for normal play.
 
@@ -38,6 +40,7 @@ ps4_fps_counter = true
 ps5_audio_frames = 48
 ps4_audio_worker_cores = 95
 ps4_audio_thread_priority = 448
+ps4_audio_mix_wait_spin_us = 6000
 
 
 # LXXVII: the PS4 driver reports 0 heap usage, so texture eviction never saw pressure

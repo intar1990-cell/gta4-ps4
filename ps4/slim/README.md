@@ -45,6 +45,13 @@ FL="-std=gnu++23 -O3 -march=btver2 -mno-avx -msse4.1 -DREX_FUSED_VMADDFP=1 \
 clang++ $FL tests/harness_biquad.cpp $R/gta4-recomp/src/gta4_audio_biquad.cpp -o hbq && ./hbq 3000
 ```
 
+Test 5 result (log 007): mixer 5.4-6.7 ms per frame in cutscenes (test 4: 7.5-9.5 in
+heavier scenes), EQ 12% -> 10% of the mixer. Stack samples of the mixing thread
+(144): 21% in a guest wait for its next request (condition variable, i.e. asleep
+and woken), 12% spinning on guest spinlocks shared with the game's audio update
+thread, the rest in the mixing code. Test 6: `ps4_audio_mix_wait_spin_us = 6000`
+lets the mixer watch for its request instead of sleeping (its own core).
+
 ## Measurements on the Slim (logs of 29-30 Nov 2026)
 
 - Frame rate with the 20 cap: ~19 average, dips to ~17 at 1500-1900 draws per
