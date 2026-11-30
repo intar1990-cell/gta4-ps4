@@ -1,4 +1,4 @@
-# native-slim.toml - settings for the 'GTA IV (Slim tests 2-8)' install on a base PS4 / PS4 Slim.
+# native-slim.toml - settings for the 'GTA IV (Slim tests 2-9)' install on a base PS4 / PS4 Slim.
 # Read only by the Slim test build; the official install keeps using native.toml.
 # Changes vs. the official native.toml (all aim at fewer draws per frame, the measured CPU limit):
 #   draw distance 0.5 -> 0.35, traffic/parked/ped/scenario densities 0.5 -> 0.35,
@@ -65,6 +65,12 @@ gta4_fps_guard = 0
 ps4_radar_trace = false
 # test 8: during a freeze, log where every thread is (to aim the next speed-up)
 ps4_freeze_snapshots = true
+# test 9 (freezes): the game's main and render threads and the renderer's two threads get priority
+# over the ~20 game helper threads (set to 0 to switch off)
+ps4_renderer_priority = 600
+# test 9 (freezes): the helper threads stay off core 0, so the drawing chain always has a core
+# free (set to 0 to switch off)
+ps4_other_cores = 94
 
 
 # LXXVII: the PS4 driver reports 0 heap usage, so texture eviction never saw pressure
@@ -82,7 +88,8 @@ gta4_ped_density_scale = 0.35
 gta4_scenario_ped_density_scale = 0.35
 gta4_native_anti_aliasing = "fxaa"
 gta4_motion_blur = false
-gta4_native_shadow_min_indices = 1000
+# test 9: was 1000 (small objects had no shadow; set back to 1000 if FPS drops too much)
+gta4_native_shadow_min_indices = 300
 gta4_frame_limit = 20
 
 # XC-b draw-count sensitivity test: fewer draws (the render thread does ~110 ms of work per frame).

@@ -102,3 +102,10 @@ Log 012: ~70% of long freezes are the main thread waiting on its own threads; th
 - Pipeline cache load/save now logged as warnings on PS4.
 - Flicker test (video: shadows jump, dark patches): `gta4_native_shadow_interval = 1` (was 3), reflections every 2 (was 4).
 - `ps4_audio_mix_wait_spin_us = 3000` (was 6000; the mixer busy-wait took ~12% of a core).
+
+## Slim test 9
+
+Log 013 freeze snapshots (24 freezes, ~150 ms each): in 16 the game's render thread was converting draw commands while the main thread waited; recorder and worker idle. Audio: ~1800 of 1875 frames per 10 s (constant ~4% mixer deficit). Remaining mixer hot spots are already native (ramped mix), shelved (resampler) or scalar control code.
+- `ps4_renderer_priority = 600`: main, game render thread, worker and recorder above the job threads (opposite of test 7).
+- `ps4_other_cores = 94` (0x5E): job threads off core 0.
+- `gta4_native_shadow_min_indices = 300` (was 1000). Shadow map size stays 256 (512 ran out of GPU memory).

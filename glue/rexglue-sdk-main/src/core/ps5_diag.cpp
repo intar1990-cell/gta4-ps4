@@ -93,6 +93,8 @@ struct ThreadEntry {
   uint32_t profile_reported = 0;
   // The CPUs KeepOtherThreadsOn last gave it (0: none yet).
   uint64_t applied_mask = 0;
+  // PS4: the priority ApplyPs4AudioCoreLayout last gave it (0: none).
+  int applied_priority = 0;
   // PS4: one of the audio threads (MarkAudioThread), kept on the audio core.
   bool audio = false;
 };
@@ -519,7 +521,17 @@ void KeepOtherThreadsOn(uint64_t mask, uintptr_t title_thread, uintptr_t main_th
 // (OpenOrbis declares these with empty parameter lists; the same symbols, typed)
 extern "C" int32_t ps4_pthread_setaffinity(pthread_t, uint64_t) asm("scePthreadSetaffinity");
 extern "C" int32_t ps4_pthread_getaffinity(pthread_t, uint64_t*) asm("scePthreadGetaffinity");
+extern "C" int32_t ps4_pthread_setprio(pthread_t, int) asm("scePthreadSetprio");
 }  // namespace rex::ps5diag
+// [ps4 slim] Log 013's freeze snapshots: in 16 of 24 freezes the game's render
+// thread was busy converting draw commands while the main thread waited for
+// it, on six cores shared evenly with ~20 job threads. (Test 7 raised the job
+// threads instead: 3-4x the hitches.) The frame's critical path - the game's
+// main and render threads, the renderer's worker and recorder - above them.
+REXCVAR_DEFINE_INT32(ps4_renderer_priority, 0, "PS4",
+                     "PS4 priority for the game's main and render threads and the renderer's "
+                     "worker and recorder (256 highest, 700 normal; 0 = leave at the default)")
+    .range(0, 767);
 REXCVAR_DEFINE_INT32(ps4_audio_core, -1, "PS4",
                      "Core for the audio threads, every other thread kept off it (-1: core 5, "
                      "-2: no layout, every thread anywhere)")
@@ -587,6 +599,15 @@ void ApplyPs4AudioCoreLayout() {
                           : e.audio ? audio_mask
                           : renderer ? renderer_mask
                                      : other_mask;
+    const bool critical = renderer || reinterpret_cast<uintptr_t>(e.pthread) ==
+                                          rex::frame_stats::g_game_main_thread.load(std::memory_order_relaxed);
+    const int priority = REXCVAR_GET(ps4_renderer_priority);
+    if (critical && !e.audio && priority > 0 && e.applied_priority != priority) {
+      e.applied_priority = priority;
+      const int result = ps4_pthread_setprio(e.pthread, priority);
+      PS5DIAG_LOG("PS4 priority: tid {} ({}) -> {} (result {:#x})", e.tid, e.what, priority,
+                  uint32_t(result));
+    }
     if (e.applied_mask == want) continue;
     e.applied_mask = want;
     if (ps4_pthread_setaffinity(e.pthread, want) != 0) ++failed;
