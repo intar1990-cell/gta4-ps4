@@ -33,6 +33,9 @@ set(GTA4_APP_SOURCES
     src/gta4_motion_vehicle_hooks.cpp
     src/gta4_audio_lifetime_trace.cpp
     src/gta4_audio_ramped_mix.cpp
+    src/gta4_audio_reverb.cpp
+    src/gta4_audio_biquad.cpp
+    src/gta4_audio_shelf.cpp
     src/gta4_lzx_hooks.cpp
     src/gta4_multiplayer_64_hooks.cpp
     src/gta4_online_hooks.cpp

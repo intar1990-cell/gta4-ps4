@@ -130,7 +130,7 @@ REXCVAR_DEFINE_STRING(gta4_present_mode, "vsync", "GTA IV/Graphics/Display",
 REXCVAR_DEFINE_UINT32(gta4_frame_limit, REX_PLATFORM_ANDROID ? 30 : 60, "GTA IV/Graphics/Display",
                       "Maximum game and host presentation rate: 0 is unlocked; caps are 30, 40, 60, and "
                       "120 FPS")
-    .allowed({"0", "30", "40", "60", "120"});
+    .allowed({"0", "20", "30", "40", "60", "120"});
 REXCVAR_DEFINE_STRING(gta4_native_hdr_mode, "off", "GTA IV/Graphics/HDR",
                       "HDR output: off, scRGB, or Auto HDR")
     .allowed({"off", "scrgb", "auto_hdr"});

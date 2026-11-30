@@ -1,0 +1,33 @@
+"""Edit string fields of a PS4 param.sfo in place (values padded to each field's max length)."""
+import struct
+import sys
+
+
+def edit(path, out, changes):
+    d = bytearray(open(path, 'rb').read())
+    magic, ver, kto, dto, n = struct.unpack('<IIIII', d[:20])
+    seen = set()
+    for i in range(n):
+        base = 20 + i * 16
+        ko, fmt, ln, mx, do = struct.unpack('<HHIII', d[base:base + 16])
+        key = d[kto + ko:d.index(b'\0', kto + ko)].decode()
+        if key not in changes:
+            continue
+        if fmt != 0x0204:
+            raise SystemExit(f'{key} is not a UTF-8 string field')
+        value = changes[key].encode() + b'\0'
+        if len(value) > mx:
+            raise SystemExit(f'{key} value too long ({len(value)} > {mx})')
+        d[dto + do:dto + do + mx] = value.ljust(mx, b'\0')
+        d[base + 4:base + 8] = struct.pack('<I', len(value))
+        seen.add(key)
+    missing = set(changes) - seen
+    if missing:
+        raise SystemExit(f'fields not found: {missing}')
+    open(out, 'wb').write(d)
+
+
+if __name__ == '__main__':
+    src, dst = sys.argv[1], sys.argv[2]
+    pairs = dict(a.split('=', 1) for a in sys.argv[3:])
+    edit(src, dst, pairs)

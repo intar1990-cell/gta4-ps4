@@ -87,7 +87,19 @@ class GTA4App final : public rex::ReXApp {
     if (uses_default_cache_root) {
       paths.cache_root = liberty_root / "shader_cache";
     }
+#if defined(__ORBIS__)
+    // Slim test build: prefer its own native-slim.toml so it can sit next to the
+    // official install (which keeps native.toml); fall back to native.toml.
+    {
+      std::error_code slim_error;
+      const auto slim_config = liberty_root / "native-slim.toml";
+      native_config_path_ = std::filesystem::exists(slim_config, slim_error)
+                                ? slim_config
+                                : liberty_root / "native.toml";
+    }
+#else
     native_config_path_ = liberty_root / "native.toml";
+#endif
     paths.config_path = native_config_path_;
     paths.marketplace_content_root = liberty_root / "dlc";
 

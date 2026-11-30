@@ -1,0 +1,76 @@
+# PS4 Slim experiments (branch `slim-audio`)
+
+Work on running this port on a base PS4 / PS4 Slim (Jaguar at 1.6 GHz instead
+of the Pro's 2.13 GHz), November 2026. Built from `ps4-port` at `d73f8f5`.
+
+## What is in this branch
+
+| Change | Files | Status |
+|---|---|---|
+| `native-slim.toml` read before `native.toml` (a separate test install can sit next to the official one) | `src/gta4_app.h` | in use |
+| `gta4_frame_limit` accepts 20 | `src/gta4_app.cpp` | in use |
+| Native reverb, `sub_82935BD0` (8 combs + 4 allpasses per channel) | `src/gta4_audio_reverb.*` | in use, ~2x faster on the Slim |
+| Native per-channel biquad, `sub_82936CE0` (4 channels at a time, SSE2) | `src/gta4_audio_biquad.cpp` | in use, ~1.3x faster on the Slim |
+| Native two-filter EQ, `sub_829321A0` (states in registers) | `src/gta4_audio_shelf.cpp` | in use, no measurable gain on the Slim (latency-bound chain) |
+| Resampler gather loop, `sub_821B0310` | `shelved/` | identical but slower on the host: not built |
+| Slim settings (draw distance, densities 0.35, 20 FPS cap, 256 ms audio buffer, reflections every 4 frames, sun shadows every 3) | `native-slim.toml` | used on the console |
+
+Every native function does the generated code's floating-point operations in
+the same order with the same instructions, checks first that the guest ranges
+it writes don't overlap anything it reads (else the generated function runs),
+and logs `gta4 native <name>: N calls native, M by the generated code`. In the
+Slim session of 30 Nov (5 million EQ calls) the generated code never had to run.
+
+## Comparison harnesses (`tests/`)
+
+Each runs the generated function and the native one on two copies of a 4 GB
+guest space with identical random state (denormals, infinities, NaNs, odd
+alignments, small lengths, deliberate aliasing) and compares memory, `r1`, `r3`:
+
+- reverb: 5,576 native cases, bit-identical; aliasing cases refused
+- biquad, EQ: bit-identical except NaN sign/payload where both sides are NaN
+
+Build on the host (x86-64 Linux, LLVM 19), with the generated functions
+extracted by `tests/extract.sh.txt`:
+
+```
+R=glue/rexglue-sdk-main
+FL="-std=gnu++23 -O3 -march=btver2 -mno-avx -msse4.1 -DREX_FUSED_VMADDFP=1 \
+    -DSPDLOG_FMT_EXTERNAL -DFMT_HEADER_ONLY -DSPDLOG_HEADER_ONLY -DGTA4_AUDIO_HARNESS=1 \
+    -I<dir with orig*.inc> -I$R/gta4-recomp/src -I$R/gta4-recomp/generated -I$R/include \
+    -I<build>/glue/rexglue-sdk/include -I$R/thirdparty/simde \
+    -I$R/thirdparty/fmt/include -I$R/thirdparty/spdlog/include"
+clang++ $FL tests/harness_biquad.cpp $R/gta4-recomp/src/gta4_audio_biquad.cpp -o hbq && ./hbq 3000
+```
+
+## Measurements on the Slim (logs of 29-30 Nov 2026)
+
+- Frame rate with the 20 cap: ~19 average, dips to ~17 at 1500-1900 draws per
+  frame (busy streets, cutscenes): the render side.
+- Audio: the game's mixer needs ~2.5 ms per 5.33 ms sound frame in quiet
+  play but 6-10 ms in cutscenes and busy scenes, so the sound runs at 55-85%
+  speed (robotic, slow voices; cutscenes skip, since they follow the audio
+  clock). A bigger buffer (`ps5_audio_frames = 48`) cannot help a sustained
+  deficit.
+- Mixer thread profile (cutscenes, before the native filters): ramped mix
+  `sub_82199BC8` 20% (already native, its loop is the cost), reverb 13%, EQ 12%,
+  `sub_821997F8` 8%, biquad 8%, `sub_82934F00` (compressor, uses vlogefp /
+  vexptefp) 6%, resampler `sub_821B0310` 6%, XMA decoding ~4%.
+- The mixer thread spends 10-15% of its time outside game code and libraries
+  in the slow stretches, not in guest waits: not yet explained.
+
+## Open ideas
+
+1. Find the 10-15% outside game code (`ps5diag::SampleThreadStacks` on the
+   mixing thread).
+2. EQ: single-precision mul/add where the double rounding is provably
+   innocuous, to shorten the chain (~1.3x?).
+3. Fewer simultaneous voices on the Slim (changes the sound).
+4. GPS route: the radar is not drawn in this port (README "Known gaps").
+
+## Packaging a test build
+
+`tools/build-local.sh.txt` is `ps4/build-clean.sh` with the zlib download
+replaced by local headers. The test packages use title ID `LBTY00002` and their
+own content ID (edited with `tools/sfo_edit.py`) so they install next to the
+official `LBTY00001`.

@@ -1,0 +1,27 @@
+import re,sys,bisect,collections,subprocess
+syms=[];names=[]
+for l in open('/home/claude/ana/syms.txt'):
+    a,t,n=l.rstrip('\n').split(' ',2); syms.append(int(a,16)); names.append(n)
+NOW=0x3361f20
+def sym(v):
+    a=v-0x10000000+NOW
+    i=bisect.bisect_right(syms,a)-1
+    return names[i] if i>=0 else '?'
+game=collections.defaultdict(collections.Counter); lib=collections.defaultdict(collections.Counter); tot=collections.Counter(); what={}
+for l in open(sys.argv[1]):
+    m=re.search(r'ps5 prof: tid (\d+) (\w+): (\d+) samples, (\d+) (in game code|in libraries, by caller) part \d+:(.*)',l)
+    if not m: continue
+    tid,w,s,n,kind,rest=m.groups(); what[tid]=w
+    if kind=='in game code' and ' part 1:' in l: tot[tid]+=int(s)
+    for p in rest.split():
+        if ':' not in p or '/' in p: continue
+        a,c=p.split(':'); 
+        try: a=int(a,16); c=int(c)
+        except: continue
+        (game if kind=='in game code' else lib)[tid][sym(a)]+=c
+dem=lambda n: subprocess.run(['llvm-cxxfilt',n],capture_output=True,text=True).stdout.strip()
+for tid,_ in tot.most_common():
+    g=sum(game[tid].values()); lb=sum(lib[tid].values())
+    print(f"\n== tid {tid} {what[tid]} samples={tot[tid]} game={g} lib={lb}")
+    for n,c in game[tid].most_common(int(sys.argv[2]) if len(sys.argv)>2 else 12): print(f"  G {c:6d} {dem(n)[:110]}")
+    for n,c in lib[tid].most_common(5): print(f"  L {c:6d} {dem(n)[:110]}")

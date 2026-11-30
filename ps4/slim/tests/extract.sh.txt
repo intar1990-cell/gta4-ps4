@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Extracts the generated functions the comparison harnesses compare against
+# (rename to extract.sh; .sh files are gitignored in this repo).
+# Usage: extract.sh <repo root> <output dir>
+set -euo pipefail
+G="$1/glue/rexglue-sdk-main/gta4-recomp/generated"
+out="$2"
+ext() {  # file function new-name
+  local s e
+  s=$(grep -n "^DEFINE_REX_FUNC($2)" "$G/$1" | cut -d: -f1)
+  e=$(awk -v s="$s" 'NR>s && /^(DEFINE_REX_FUNC|PPC_FUNC_IMPL|REX_FUNC|extern|__attribute)/{print NR; exit}' "$G/$1")
+  sed -n "${s},$((e-1))p" "$G/$1" | sed "s/^DEFINE_REX_FUNC($2)/extern \"C\" void $3(PPCContext\& __restrict ctx, uint8_t* base)/"
+}
+ext gta4_recomp.74.cpp sub_82935BD0 orig_82935BD0 > "$out/orig.inc"
+ext gta4_recomp.74.cpp sub_82936CE0 orig_82936CE0 > "$out/orig_bq.inc"
+{ ext gta4_recomp.83.cpp sub_829FFD48 sub_829FFD48
+  ext gta4_recomp.83.cpp sub_829FFE18 sub_829FFE18
+  ext gta4_recomp.74.cpp sub_82932090 sub_82932090
+  ext gta4_recomp.74.cpp sub_829321A0 orig_829321A0; } > "$out/orig_eq.inc"
+{ ext gta4_recomp.84.cpp sub_82A04550 sub_82A04550
+  ext gta4_recomp.4.cpp sub_821B0310 orig_821B0310; } > "$out/orig_rs.inc"
