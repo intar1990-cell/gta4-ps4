@@ -87,3 +87,9 @@ lets the mixer watch for its request instead of sleeping (its own core); `ps4_xm
 replaced by local headers. The test packages use title ID `LBTY00002` and their
 own content ID (edited with `tools/sfo_edit.py`) so they install next to the
 official `LBTY00001`.
+
+## Slim test 7
+
+- `ps4_guest_raised_priority = 640`: the game's above-normal threads (job workers) run above the renderer; most hitches in logs 009/010 were the main thread waiting on them (event 82A1300C).
+- `gta4_dynamic_draw_distance = true` (min 0.75): the controller now targets the frame limit (20) instead of 30: it drops after two windows under 18 FPS and recovers at ≥19. `gta4_fps_guard = 0`.
+- `ps4_radar_trace = true`: light radar/GPS log (radar-phase draws plus the section emitters' calls, bounded, no guest memory reads), to find why the GPS route isn't drawn.

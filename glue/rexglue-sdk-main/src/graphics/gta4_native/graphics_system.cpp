@@ -553,6 +553,13 @@ REXCVAR_DEFINE_UINT32(ps5_water_reflection_every, 1, "PS5",
 REXCVAR_DEFINE_BOOL(ps5_decoupled_presentation, true, "PS5",
                     "Don't hold the renderer until the TV shows each frame; limit the game's frame "
                     "rate on its own thread instead");
+// [ps4 slim] A light version of ps5_hud_trace for the PS4: only the radar's
+// draws, compact, bounded, and without reading guest memory around their
+// textures (ps5_hud_trace did, and the PS4 crashed a minute into a session
+// with it on). The guest side (gta4_aspect_hooks.cpp) logs the radar
+// section emitters' calls with it.
+REXCVAR_DEFINE_BOOL(ps4_radar_trace, false, "PS4",
+                    "Log the radar's draws and its section emitters' calls (bounded)");
 REXCVAR_DEFINE_BOOL(ps5_hud_trace, false, "PS5",
                     "Log the radar's draws, triangle fans, and dropped draws (bounded)");
 REXCVAR_DEFINE_BOOL(gta4_native_guest_texture_swizzle, !(REX_PLATFORM_ANDROID || REX_PLATFORM_PS5 || REX_PLATFORM_PS4),
@@ -1759,7 +1766,8 @@ uint64_t NextNativeTraceDiagnosticCount(std::atomic<uint64_t>& counter) {
   // [ps5 port] These are the renderer's own failure reports (a draw dropped,
   // and why); they are bounded, and the PS5 log is the only way to see them.
   if (!CachedDiagnosticsEnabled(rex::diagnostics::Category::kNativeTrace) &&
-      !(REX_PLATFORM_PS5 && REXCVAR_GET(ps5_hud_trace))) {
+      !(REX_PLATFORM_PS5 && REXCVAR_GET(ps5_hud_trace)) &&
+      !(REX_PLATFORM_PS4 && REXCVAR_GET(ps4_radar_trace))) {
     return UINT64_MAX;
   }
   return counter.fetch_add(1, std::memory_order_relaxed) + 1;
@@ -8590,6 +8598,14 @@ void Gta4NativeGraphicsSystem::UpdateDynamicDrawDistance() {
     minimum = std::clamp(std::stod(rex::cvar::GetFlagByName("gta4_dynamic_draw_distance_min")), 0.25, 1.0);
   } catch (...) {
   }
+  // [ps4 slim] The target is the frame limit when it is below 30 (the Slim
+  // runs at 20): measured against 30 the controller would always be "slow".
+  double target_fps = 30.0;
+  try {
+    const int limit = std::stoi(rex::cvar::GetFlagByName("gta4_frame_limit"));
+    if (limit > 0 && limit < 30) target_fps = double(limit);
+  } catch (...) {
+  }
   double factor = dynamic_draw_distance_factor_;
   ++dynamic_draw_distance_window_frames_;
   dynamic_draw_distance_window_ms_ += std::min(interval_ms, 100.0);
@@ -8601,13 +8617,13 @@ void Gta4NativeGraphicsSystem::UpdateDynamicDrawDistance() {
     dynamic_draw_distance_window_frames_ = 0;
     dynamic_draw_distance_window_ms_ = 0.0;
     ++dynamic_draw_distance_windows_since_drop_;
-    if (fps[0] < 27.0 && fps[1] < 27.0) {
+    if (fps[0] < target_fps * 0.9 && fps[1] < target_fps * 0.9) {
       if (dynamic_draw_distance_windows_since_drop_ >= 2) {
         factor -= 0.05;
         dynamic_draw_distance_windows_since_drop_ = 0;
       }
     } else if (dynamic_draw_distance_windows_since_drop_ >= 10 &&
-               (fps[0] + fps[1] + fps[2]) / 3.0 >= 28.5) {
+               (fps[0] + fps[1] + fps[2]) / 3.0 >= target_fps * 0.95) {
       factor += 0.02;
     }
   }
@@ -8615,6 +8631,14 @@ void Gta4NativeGraphicsSystem::UpdateDynamicDrawDistance() {
   UpdateFpsGuard(dynamic_draw_distance_interval_ms_, now, frequency);
   if (std::abs(factor - dynamic_draw_distance_published_) >= 0.0099) {
     rex::cvar::SetFlagByName("gta4_draw_distance_dynamic_factor", fmt::format("{:.3f}", factor));
+#if REX_PLATFORM_PS4
+    static uint32_t changes_logged = 0;
+    if (changes_logged++ < 200) {
+      REXLOG_WARN("ps4 dynamic draw distance: factor {:.2f} (last windows {:.1f}/{:.1f} fps, target {:.0f})",
+                  factor, dynamic_draw_distance_window_fps_[0], dynamic_draw_distance_window_fps_[1],
+                  target_fps);
+    }
+#endif
     dynamic_draw_distance_published_ = factor;
   }
   dynamic_draw_distance_factor_ = factor;
@@ -35718,6 +35742,43 @@ bool Gta4NativeGraphicsSystem::RecordNativeFrame(
             st.render_targets[0].format, st.render_targets[0].width, st.render_targets[0].height,
             st.depth_stencil.handle, target.width, target.height, target.logical_width,
             target.logical_height, target.uses_presenter, target.is_reflection, tex);
+      }
+    }
+#endif
+#if REX_PLATFORM_PS4
+    if (is_draw && command.render_phase == RenderPhase::kRadarMap && REXCVAR_GET(ps4_radar_trace) &&
+        command.pipeline_state) {
+      static std::atomic<uint64_t> seen{0}, printed{0};
+      const uint64_t n = ++seen;
+      if ((n <= 80 || submitted_frame % 400 < 2) && printed.load(std::memory_order_relaxed) < 800) {
+        printed.fetch_add(1, std::memory_order_relaxed);
+        uint32_t primitive = 0, count = 0;
+        if (command.type == CommandType::kDrawPrimitiveUp) {
+          DrawPrimitiveUpCommand d{};
+          std::memcpy(&d, command.bytes.data(), std::min(sizeof(d), command.bytes.size()));
+          primitive = d.primitive_type, count = d.vertex_count;
+        } else if (command.type == CommandType::kDrawPrimitive) {
+          DrawPrimitiveCommand d{};
+          std::memcpy(&d, command.bytes.data(), std::min(sizeof(d), command.bytes.size()));
+          primitive = d.primitive_type, count = d.vertex_count;
+        } else {
+          DrawIndexedPrimitiveCommand d{};
+          std::memcpy(&d, command.bytes.data(), std::min(sizeof(d), command.bytes.size()));
+          primitive = d.primitive_type, count = d.index_count;
+        }
+        const NativePipelineState& st = *command.pipeline_state;
+        const NativeFixedFunctionState& f = command.fixed_function_state;
+        uint32_t textures = 0;
+        for (uint32_t stage = 0; stage < kShaderTextureCount; ++stage)
+          textures += st.textures[stage] ? 1 : 0;
+        REXLOG_WARN("ps4 radar draw #{} frame={} cmd={} type={} prim={} count={} vs={:016X} ps={:016X} "
+                    "textures={} blend={}/{:08X} cwm={:X} stencil={}/f{} scissor={}:{},{},{},{} rt0={}x{}",
+                    n, submitted_frame, command_index, CommandTypeName(command.type), primitive, count,
+                    st.vertex_shader_resource ? st.vertex_shader_resource->hash : 0,
+                    st.pixel_shader_resource ? st.pixel_shader_resource->hash : 0, textures,
+                    f.blend_enable, f.blend_controls[0], f.color_write_mask, f.stencil_enable,
+                    f.stencil_function, f.scissor_enable, f.scissor[0], f.scissor[1], f.scissor[2],
+                    f.scissor[3], st.render_targets[0].width, st.render_targets[0].height);
       }
     }
 #endif

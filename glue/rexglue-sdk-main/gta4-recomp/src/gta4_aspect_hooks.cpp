@@ -3,6 +3,7 @@
 
 #include <atomic>
 #include <bit>
+#include <chrono>
 #include <cstring>
 #include <deque>
 #include <limits>
@@ -457,7 +458,52 @@ void DrawQuad(PPCContext& ctx, uint8_t* base, GuestFunction original, bool textu
   const EmitScope emit({layout.transform, !layout.transform.identity()});
   original(ctx, base);
 }
+#if REX_PLATFORM_PS4
+namespace {
+// [ps4 slim] Which radar section emitters run (the GPS route is one of them),
+// how often, and with what arguments: ps4_radar_trace (graphics_system.cpp).
+void TraceRadarSection(PPCContext& ctx, GuestFunction original) {
+  static const bool enabled = rex::cvar::GetFlagByName("ps4_radar_trace") == "true";
+  if (!enabled) return;
+  struct Slot {
+    GuestFunction function = nullptr;
+    uint64_t calls = 0;
+  };
+  static std::mutex mutex;
+  static Slot slots[8];
+  static auto window_begin = std::chrono::steady_clock::now();
+  static uint32_t printed = 0;
+  std::lock_guard<std::mutex> lock(mutex);
+  int index = 0;
+  while (index < 8 && slots[index].function && slots[index].function != original) ++index;
+  if (index == 8) return;
+  Slot& slot = slots[index];
+  slot.function = original;
+  if (++slot.calls <= 3 && printed < 400) {
+    ++printed;
+    REXLOG_WARN("ps4 radar section: emitter {} call {} r3={:08X} r4={:08X} r5={:08X} r6={:08X} "
+                "r7={:08X} f1={:.3f} f2={:.3f}",
+                index, slot.calls, ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r6.u32, ctx.r7.u32,
+                ctx.f1.f64, ctx.f2.f64);
+  }
+  const auto now = std::chrono::steady_clock::now();
+  if (now - window_begin >= std::chrono::seconds(10) && printed < 400) {
+    ++printed;
+    std::string counts;
+    for (int i = 0; i < 8 && slots[i].function; ++i) {
+      counts += fmt::format(" emitter{}={}", i, slots[i].calls);
+      slots[i].calls = 0;
+    }
+    REXLOG_WARN("ps4 radar section calls (10 s):{}", counts);
+    window_begin = now;
+  }
+}
+}  // namespace
+#endif
 void DrawRadarSection(PPCContext& ctx, uint8_t* base, GuestFunction original) {
+#if REX_PLATFORM_PS4
+  TraceRadarSection(ctx, original);
+#endif
   const DcScope dc(ctx, base);
   const auto current = CurrentUi(base);
   // The pause-menu map draws its blips and route through these emitters too.

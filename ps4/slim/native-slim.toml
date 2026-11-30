@@ -1,4 +1,4 @@
-# native-slim.toml - settings for the 'GTA IV (Slim tests 2-6)' install on a base PS4 / PS4 Slim.
+# native-slim.toml - settings for the 'GTA IV (Slim tests 2-7)' install on a base PS4 / PS4 Slim.
 # Read only by the Slim test build; the official install keeps using native.toml.
 # Changes vs. the official native.toml (all aim at fewer draws per frame, the measured CPU limit):
 #   draw distance 0.5 -> 0.35, traffic/parked/ped/scenario densities 0.5 -> 0.35,
@@ -13,6 +13,13 @@
 # (its own core, so the spin costs nothing else; a PS4 wake-up costs ~0.5 ms of each 5.3 ms frame),
 # and 10 instead of 3 XMA decoders kept ready per format (3 missed ~14% in cutscenes, and each miss
 # builds a decoder on the mixing thread).
+# Slim test 7: (1) the game's above-normal threads (its job workers among them) run a little above
+# the renderer (ps4_guest_raised_priority): most hitches were the main thread waiting for them;
+# (2) the draw distance drops step by step in scenes that miss 20 FPS (down to 75% of 0.35) and
+# comes back with headroom (gta4_dynamic_draw_distance, now measured against the 20 FPS limit);
+# the 30 FPS guard stays off; (3) a light radar/GPS log (ps4_radar_trace).
+# To undo one: (1) ps4_guest_raised_priority = 0, (2) gta4_dynamic_draw_distance = false,
+# (3) ps4_radar_trace = false.
 # Every guest thread's start address is logged once, and the profiler stays on.
 # (ps5_hud_trace, the radar/GPS draw log, is off again: in test 6 it slowed the renderer down
 # and the game crashed (CE-34878-0) a minute later.)
@@ -47,6 +54,11 @@ ps4_audio_worker_cores = 95
 ps4_audio_thread_priority = 448
 ps4_audio_mix_wait_spin_us = 6000
 ps4_xma_decoder_pool_ready = 10
+ps4_guest_raised_priority = 640
+gta4_dynamic_draw_distance = true
+gta4_dynamic_draw_distance_min = 0.75
+gta4_fps_guard = 0
+ps4_radar_trace = true
 
 
 # LXXVII: the PS4 driver reports 0 heap usage, so texture eviction never saw pressure

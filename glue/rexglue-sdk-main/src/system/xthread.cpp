@@ -56,6 +56,18 @@ REXCVAR_DEFINE_BOOL(ignore_thread_affinities, true, "Kernel",
 
 #if REX_PLATFORM_PS4
 extern "C" int32_t scePthreadGetthreadid(void);  // libkernel (the profiler's tid)
+extern "C" int32_t scePthreadSetprio(pthread_t thread, int prio);
+// [ps4 slim] Guest priorities never reach the PS4 scheduler (set_priority is a
+// no-op there: making them real-time FIFO starved the threads spinners wait
+// for). This raises only the game's above-normal threads (increments 1-14:
+// its job workers among them; 15+ is the audio mixer, placed on its own core)
+// a little above the renderer's threads, with normal round-robin scheduling.
+// Slim logs: most hitches were the game's main thread waiting on its own
+// helper threads, which share their cores with the renderer.
+REXCVAR_DEFINE_INT32(ps4_guest_raised_priority, 0, "PS4",
+                     "PS4 priority for the game's above-normal threads (256 highest, 700 normal; "
+                     "0 = leave every guest thread at the default)")
+    .range(0, 767);
 #endif
 
 namespace rex::system {
@@ -666,6 +678,13 @@ void XThread::Execute() {
   REXSYS_WARN("ps4 guest thread: {} tid {} startup {:08X} start {:08X} context {:08X} priority {}",
               thread_name_, scePthreadGetthreadid(), creation_params_.xapi_thread_startup,
               creation_params_.start_address, creation_params_.start_context, priority_);
+  // (a priority set before the host thread existed is applied here)
+  if (const int32_t raised = REXCVAR_GET(ps4_guest_raised_priority);
+      raised > 0 && priority_ > 0 && priority_ < 15) {
+    const int32_t result = scePthreadSetprio(pthread_self(), raised);
+    REXSYS_WARN("ps4 guest priority: {} increment {} -> {} at start (result {:#x})", thread_name_,
+                priority_, raised, uint32_t(result));
+  }
 #endif
 #if REX_PLATFORM_ANDROID
   // Identifies guest threads across runs (their names are object addresses):
@@ -989,6 +1008,18 @@ void XThread::SetPriority(int32_t increment) {
 #else
   if (!REXCVAR_GET(ignore_thread_priorities)) {
     thread_->set_priority(target_priority);
+  }
+#endif
+#if REX_PLATFORM_PS4
+  if (const int32_t raised = REXCVAR_GET(ps4_guest_raised_priority);
+      raised > 0 && thread_ && increment > 0 && increment < 15) {
+    const int32_t result =
+        scePthreadSetprio(reinterpret_cast<pthread_t>(thread_->native_handle()), raised);
+    static std::atomic<int> logged{0};
+    if (logged.fetch_add(1, std::memory_order_relaxed) < 32) {
+      REXSYS_WARN("ps4 guest priority: {} increment {} -> {} (result {:#x})", thread_name_,
+                  increment, raised, uint32_t(result));
+    }
   }
 #endif
 }
