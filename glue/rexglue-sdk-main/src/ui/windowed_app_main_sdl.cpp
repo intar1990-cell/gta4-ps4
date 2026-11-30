@@ -673,6 +673,9 @@ REXCVAR_DEFINE_BOOL(ps4_cpu_sampler, true, "PS4",
 // [ps4 slim] The freezes (logs 011/012: 200+ frames over 100 ms, most of them
 // the main thread waiting on the game's other threads) are spikes the 30 s
 // profile averages away: while one lasts, where every thread is.
+REXCVAR_DEFINE_BOOL(ps4_main_stack_on_freeze, false, "PS4",
+                    "When no frame came for 300 ms, the main thread's stack (twice, 150 ms apart; "
+                    "30 at most, 5 s apart)");
 REXCVAR_DEFINE_BOOL(ps4_slow_frame_report, false, "PS4",
                     "Per slow frame (150 ms or more between presents): where every thread was "
                     "during it, from the CPU sampler (ps4_cpu_sampler); 80 at most, 2 s apart");
@@ -719,6 +722,27 @@ static void Ps4Profiler() {
         }
         seen_frames = frames;
         last_present_ms = now;
+      }
+    }
+    if (REXCVAR_GET(ps4_main_stack_on_freeze)) {
+      // [ps4 slim] Log 015's 1.8 s freeze: the main thread outside the game
+      // code the whole time. Its stack once no frame came for 300 ms.
+      static uint64_t sampled_frame = 0;
+      static int64_t last_sample_ns = 0;
+      static uint32_t samples = 0;
+      const uint64_t frames = rex::frame_stats::g_presents.load(std::memory_order_acquire);
+      const int64_t last_ns = rex::frame_stats::g_last_present_ns.load(std::memory_order_acquire);
+      const int64_t now_ns = rex::frame_stats::NowNs();
+      if (frames > 900 && last_ns && now_ns - last_ns >= 300000000 && frames != sampled_frame &&
+          samples < 30 && now_ns - last_sample_ns >= 5000000000ll) {
+        sampled_frame = frames;
+        last_sample_ns = now_ns;
+        ++samples;
+        REXLOG_WARN("ps4 main stuck: no new frame for {} ms after frame {}",
+                    (now_ns - last_ns) / 1000000, frames);
+        rex::ps5diag::SampleThreadStacks(
+            rex::frame_stats::g_game_main_thread.load(std::memory_order_relaxed), "main-stuck", 2,
+            150);
       }
     }
     if (REXCVAR_GET(ps4_freeze_snapshots)) {

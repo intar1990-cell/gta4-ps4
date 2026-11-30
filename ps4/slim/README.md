@@ -115,3 +115,11 @@ Log 013 freeze snapshots (24 freezes, ~150 ms each): in 16 the game's render thr
 Log 014 (test 9): 290 hitches >100 ms in 8.5 min (013: 234 in 8 min), 14 over 300 ms (013: 6); main waited 2136 ms/10 s on its helpers (013: 786). Job threads off core 0 starved them: `ps4_other_cores = 0`. Renderer priority stays 600. Blurry until close = LOD from draw distance 0.35 (texture memory 175/384 MB, no pressure): `gta4_draw_distance_scale = 0.6`.
 
 Test 10 build: `ps4_slow_frame_report = true` logs, per frame of 150 ms or more, each thread's sampled places during that frame ("ps4 slow frame"); freeze snapshots off (they paused the sampler). Analysis scripts in `ps4/slim/tools` (symbolize with llvm-nm of the package gta4.elf).
+
+## Slim test 11
+
+Log 015 (test 10, 4 min): hitches 23/min (test 9: 34/min), >300 ms 1/min (1.6), audio silence 0.38 s per 10 s (0.73). Slow-frame report: worker, recorder and game render thread idle in slow frames; main thread in pread (585 ms frame) and outside game code for a 1783 ms frame; streaming thread reading/LZX-decompressing in 9 of 33 slow frames.
+- `ps4_read_cache_mb = 128`: game data (read-only handles under /game/) read in aligned 256 KiB blocks into an LRU cache keyed by dev/inode; requests >= 1 MiB bypass. Blocks come from direct memory (operator new >= 128 KiB). Host test `tools/read_cache_test.cpp` (4 threads, random reads incl. EOF, ASan/UBSan): identical to pread.
+- `ps4_read_stats = true`: per 10 s reads, KB, hits/misses, disk ms, reads over 30 ms, slowest.
+- `ps4_main_stack_on_freeze = true`: main thread stack twice when no frame for 300 ms.
+- `tools/slow.py`: symbolizes the slow-frame report.

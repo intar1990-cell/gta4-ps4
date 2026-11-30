@@ -1,4 +1,4 @@
-# native-slim.toml - settings for the 'GTA IV (Slim tests 2-10)' install on a base PS4 / PS4 Slim.
+# native-slim.toml - settings for the 'GTA IV (Slim tests 2-11)' install on a base PS4 / PS4 Slim.
 # Read only by the Slim test build; the official install keeps using native.toml.
 # Changes vs. the official native.toml (all aim at fewer draws per frame, the measured CPU limit):
 #   draw distance 0.5 -> 0.35, traffic/parked/ped/scenario densities 0.5 -> 0.35,
@@ -68,6 +68,13 @@ ps4_radar_trace = false
 ps4_freeze_snapshots = false
 # test 10: per slow frame, where every thread spent it (measuring only)
 ps4_slow_frame_report = true
+# test 11 (freezes = loading from the hard drive): keep up to 128 MB of the game's data files in
+# memory and read 256 KB at a time (set to 0 to switch off)
+ps4_read_cache_mb = 128
+# test 11: measure the disk reads every 10 s (measuring only)
+ps4_read_stats = true
+# test 11: the main thread's stack when no frame comes for 0.3 s (measuring only)
+ps4_main_stack_on_freeze = true
 # test 9 (freezes): the game's main and render threads and the renderer's two threads get priority
 # over the ~20 game helper threads (set to 0 to switch off)
 ps4_renderer_priority = 600
