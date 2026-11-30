@@ -54,6 +54,10 @@ REXCVAR_DEFINE_BOOL(ignore_thread_priorities, true, "Kernel",
 REXCVAR_DEFINE_BOOL(ignore_thread_affinities, true, "Kernel",
                     "Ignores game-specified thread affinities");
 
+#if REX_PLATFORM_PS4
+extern "C" int32_t scePthreadGetthreadid(void);  // libkernel (the profiler's tid)
+#endif
+
 namespace rex::system {
 
 #if REX_PLATFORM_PS4
@@ -656,6 +660,13 @@ void XThread::Execute() {
   bool want_exit_code;
   int exit_code = 0;
 
+#if REX_PLATFORM_PS4
+  // [ps4 slim] Which guest thread each profiler tid is (start address and
+  // context), so a thread found in the profile can be found again by its code.
+  REXSYS_WARN("ps4 guest thread: {} tid {} startup {:08X} start {:08X} context {:08X} priority {}",
+              thread_name_, scePthreadGetthreadid(), creation_params_.xapi_thread_startup,
+              creation_params_.start_address, creation_params_.start_context, priority_);
+#endif
 #if REX_PLATFORM_ANDROID
   // Identifies guest threads across runs (their names are object addresses):
   // the entry point and the first words of its context, where a title's own
