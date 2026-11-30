@@ -109,3 +109,7 @@ Log 013 freeze snapshots (24 freezes, ~150 ms each): in 16 the game's render thr
 - `ps4_renderer_priority = 600`: main, game render thread, worker and recorder above the job threads (opposite of test 7).
 - `ps4_other_cores = 94` (0x5E): job threads off core 0.
 - `gta4_native_shadow_min_indices = 300` (was 1000). Shadow map size stays 256 (512 ran out of GPU memory).
+
+## Slim test 10 (settings only)
+
+Log 014 (test 9): 290 hitches >100 ms in 8.5 min (013: 234 in 8 min), 14 over 300 ms (013: 6); main waited 2136 ms/10 s on its helpers (013: 786). Job threads off core 0 starved them: `ps4_other_cores = 0`. Renderer priority stays 600. Blurry until close = LOD from draw distance 0.35 (texture memory 175/384 MB, no pressure): `gta4_draw_distance_scale = 0.6`.
