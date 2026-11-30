@@ -529,6 +529,11 @@ REXCVAR_DEFINE_INT32(ps4_renderer_cores, 0, "PS4",
                      "(0: anywhere but the audio core). 0x0f keeps them on one module (cores 0-3), "
                      "whose shared L2 then holds the commands they hand on")
     .range(0, 0x7F);
+REXCVAR_DEFINE_INT32(ps4_audio_worker_cores, 0, "PS4",
+                     "CPU mask for the audio worker (runs the game's sound callback and feeds the "
+                     "output) apart from the game's mixing thread (0: both on the audio core). "
+                     "Apart, each frame's hand-over between them needs no switch on one core")
+    .range(0, 0x7F);
 REXCVAR_DEFINE_INT32(ps4_other_cores, 0, "PS4",
                      "CPU mask for every other thread but the audio threads (0: anywhere but the "
                      "audio core)")
@@ -570,7 +575,18 @@ void ApplyPs4AudioCoreLayout() {
     if (!e.used.load(std::memory_order_acquire)) continue;
     const bool renderer = !std::strcmp(e.what, "worker") || !std::strcmp(e.what, "recorder") ||
                           (title_thread && reinterpret_cast<uintptr_t>(e.pthread) == title_thread);
-    const uint64_t want = e.audio ? audio_mask : renderer ? renderer_mask : other_mask;
+    // [ps4 slim] The worker hands each 5.3 ms sound frame to the mixing thread
+    // and waits for it; on one core every hand-over is two thread switches and
+    // the waiting side's spin holds the core the other needs (Slim profile:
+    // the mixer waited ~0.75 ms a frame for its next request while behind).
+    const uint64_t worker_mask = process_mask & uint64_t(REXCVAR_GET(ps4_audio_worker_cores));
+    const bool worker = e.audio && worker_mask &&
+                        reinterpret_cast<uintptr_t>(e.pthread) ==
+                            rex::frame_stats::g_audio_worker_thread.load(std::memory_order_relaxed);
+    const uint64_t want = worker ? worker_mask
+                          : e.audio ? audio_mask
+                          : renderer ? renderer_mask
+                                     : other_mask;
     if (e.applied_mask == want) continue;
     e.applied_mask = want;
     if (ps4_pthread_setaffinity(e.pthread, want) != 0) ++failed;

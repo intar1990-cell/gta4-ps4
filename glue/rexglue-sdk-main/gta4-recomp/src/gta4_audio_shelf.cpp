@@ -7,10 +7,9 @@
 //
 // The generated code keeps both filters' coefficients and states in the guest
 // stack and loads and stores them for every sample (each a byte swap and a
-// float/double conversion). This keeps them in registers and does the same
-// double-precision operations with the same single-precision roundings, so
-// the output is bit-identical (comparison harness), apart from which NaN a
-// NaN comes out as.
+// float/double conversion). This keeps them in registers and computes the
+// same values (see Biquad2), so the output is bit-identical (comparison
+// harness), apart from which NaN a NaN comes out as.
 #include "gta4_audio_filters.h"
 
 #include <rex/hook.h>
@@ -46,36 +45,50 @@ inline uint32_t ToBits(double value) {
   std::memcpy(&bits, &f, 4);
   return bits;
 }
-// double(float(...)): the console's single-precision result
-inline double R(double v) { return double(float(v)); }
 
+inline float FloatFromBits(uint32_t bits) {
+  float f;
+  std::memcpy(&f, &bits, 4);
+  return f;
+}
+
+// The generated code does every operation in double and rounds the result to
+// single precision. For a product of two floats (exact in double) and for a
+// sum of two floats that is exactly the single-precision mulss/addss result
+// (double rounding is innocuous for + and * once the wide format has at least
+// 2p+2 bits: 53 >= 2*24+2), so those run in single precision here: fewer
+// conversions on the filter's sample-to-sample chain. The fused forms
+// (a*b + c, a*b - c) round a 48-bit product plus a float, where that does not
+// hold, so they stay in double exactly as generated.
 struct Biquad2 {
-  double b0, b1, b2, a1, a2;
-  double s1, s2, z1, z2;  // first and second biquad's states
+  float b0, b1, b2, a1, a2;
+  float s1, s2, z1, z2;  // first and second biquad's states
   // coefficients then states, as the 36 bytes the filter keeps in the stack
   void Load(const uint8_t* base, uint32_t at) {
-    b0 = FromBits(Load32(base, at + 0));
-    b1 = FromBits(Load32(base, at + 4));
-    b2 = FromBits(Load32(base, at + 8));
-    a1 = FromBits(Load32(base, at + 12));
-    a2 = FromBits(Load32(base, at + 16));
-    s1 = FromBits(Load32(base, at + 20));
-    s2 = FromBits(Load32(base, at + 24));
-    z1 = FromBits(Load32(base, at + 28));
-    z2 = FromBits(Load32(base, at + 32));
+    b0 = FloatFromBits(Load32(base, at + 0));
+    b1 = FloatFromBits(Load32(base, at + 4));
+    b2 = FloatFromBits(Load32(base, at + 8));
+    a1 = FloatFromBits(Load32(base, at + 12));
+    a2 = FloatFromBits(Load32(base, at + 16));
+    s1 = FloatFromBits(Load32(base, at + 20));
+    s2 = FloatFromBits(Load32(base, at + 24));
+    z1 = FloatFromBits(Load32(base, at + 28));
+    z2 = FloatFromBits(Load32(base, at + 32));
   }
-  // REX_FMA(a, b, c) on the PS4 is a * b + c; fmsubs is a * b - c.
-  inline double Run(double x) {
-    const double y1 = R(x * b0 + s1);
-    const double t1 = R(y1 * a1);
-    const double y2 = R(y1 * b0 + z1);
-    const double t2 = R(y1 * a2);
-    s1 = R(R(x * b1 - t1) + s2);
-    s2 = R(x * b2 - t2);
-    const double u1 = R(y2 * a1);
-    const double u2 = R(y2 * a2);
-    z1 = R(R(y1 * b1 - u1) + z2);
-    z2 = R(y1 * b2 - u2);
+  // REX_FMA(a, b, c) on the PS4 is a * b + c in double; fmsubs is a * b - c.
+  static inline float Fused(float a, float b, float c) { return float(double(a) * double(b) + double(c)); }
+  static inline float FusedSub(float a, float b, float c) { return float(double(a) * double(b) - double(c)); }
+  inline float Run(float x) {
+    const float y1 = Fused(x, b0, s1);
+    const float t1 = y1 * a1;
+    const float y2 = Fused(y1, b0, z1);
+    const float t2 = y1 * a2;
+    s1 = FusedSub(x, b1, t1) + s2;
+    s2 = FusedSub(x, b2, t2);
+    const float u1 = y2 * a1;
+    const float u2 = y2 * a2;
+    z1 = FusedSub(y1, b1, u1) + z2;
+    z2 = FusedSub(y1, b2, u2);
     return y2;
   }
 };
@@ -151,14 +164,17 @@ bool ShelvingEq(PPCContext& ctx, uint8_t* base) {
   a.Load(base, a_frame);
   b.Load(base, b_frame);
   for (uint32_t i = 0; i < 256; ++i) {
-    double x = FromBits(Load32(base, samples + 4 * i));
+    float x = FloatFromBits(Load32(base, samples + 4 * i));
     if (filter_a) x = a.Run(x);
     if (filter_b) x = b.Run(x);
-    Store32(base, samples + 4 * i, ToBits(x));
+    uint32_t out;
+    std::memcpy(&out, &x, 4);
+    Store32(base, samples + 4 * i, out);
   }
   // The states back, a zero or denormal one as the constant.
-  const auto put = [&](uint32_t at, double value) {
-    const uint32_t bits = ToBits(value);
+  const auto put = [&](uint32_t at, float value) {
+    uint32_t bits;
+    std::memcpy(&bits, &value, 4);
     Store32(base, self + at, (bits & 0x7F800000) ? bits : zero_bits);
   };
   put(24, a.s1);

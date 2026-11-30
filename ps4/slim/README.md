@@ -11,7 +11,9 @@ of the Pro's 2.13 GHz), November 2026. Built from `ps4-port` at `d73f8f5`.
 | `gta4_frame_limit` accepts 20 | `src/gta4_app.cpp` | in use |
 | Native reverb, `sub_82935BD0` (8 combs + 4 allpasses per channel) | `src/gta4_audio_reverb.*` | in use, ~2x faster on the Slim |
 | Native per-channel biquad, `sub_82936CE0` (4 channels at a time, SSE2) | `src/gta4_audio_biquad.cpp` | in use, ~1.3x faster on the Slim |
-| Native two-filter EQ, `sub_829321A0` (states in registers) | `src/gta4_audio_shelf.cpp` | in use, no measurable gain on the Slim (latency-bound chain) |
+| Native two-filter EQ, `sub_829321A0` (states in registers) | `src/gta4_audio_shelf.cpp` | test 4: no gain on the Slim (latency-bound chain); test 5: plain products and sums in single precision (provably the same results), 1.48x on the host |
+| Audio worker off the mixer's core: `ps4_audio_worker_cores` (default 0 = unchanged) | `src/core/ps5_diag.cpp` | test 5, set to 95 (cores 0-4, 6) with `ps4_audio_thread_priority = 448` in `native-slim.toml` |
+| Full stacks of the mixing thread (16 samples every 30 s while `ps4_cpu_sampler` is on, `ps4 stack sample: audio-mix`) | `src/ui/windowed_app_main_sdl.cpp` | test 5, diagnostic |
 | Resampler gather loop, `sub_821B0310` | `shelved/` | identical but slower on the host: not built |
 | Slim settings (draw distance, densities 0.35, 20 FPS cap, 256 ms audio buffer, reflections every 4 frames, sun shadows every 3) | `native-slim.toml` | used on the console |
 
@@ -57,7 +59,11 @@ clang++ $FL tests/harness_biquad.cpp $R/gta4-recomp/src/gta4_audio_biquad.cpp -o
   `sub_821997F8` 8%, biquad 8%, `sub_82934F00` (compressor, uses vlogefp /
   vexptefp) 6%, resampler `sub_821B0310` 6%, XMA decoding ~4%.
 - The mixer thread spends 10-15% of its time outside game code and libraries
-  in the slow stretches, not in guest waits: not yet explained.
+  in the slow stretches. Lead: while behind it still waits ~0.75 ms a frame
+  in guest waits for its next request (~1 s of 10 s): the worker that sends it
+  shares the audio core, so every hand-over is two thread switches plus the
+  waiting side's 40 us spin on the core the other needs. Test 5 moves the
+  worker off that core.
 
 ## Open ideas
 

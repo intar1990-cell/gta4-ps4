@@ -725,6 +725,10 @@ static void Ps4Profiler() {
     if (now >= report_at && sampling) {
       sceKernelDebugOutText(0, "[PS4 prof] report begin\n");
       ProfileReport();
+      // [ps4 slim] Where the game's mixing thread is when it is in no game code
+      // (10-15% of it on the Slim while the sound falls behind): full stacks.
+      rex::ps5diag::SampleThreadStacks(
+          rex::frame_stats::g_audio_mix_thread.load(std::memory_order_relaxed), "audio-mix", 16, 3);
       sceKernelDebugOutText(0, "[PS4 prof] report end\n");
       report_at += std::chrono::seconds(30);
     }
