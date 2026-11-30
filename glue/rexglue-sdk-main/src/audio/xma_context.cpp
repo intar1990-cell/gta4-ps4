@@ -75,6 +75,12 @@ std::unique_lock<std::mutex> Ps4TimedXmaLock(std::mutex& mutex, uint32_t kind) {
 REXCVAR_DEFINE_BOOL(ps4_xma_decoder_pool, true, "Audio",
                     "PS4: fresh XMA decoders are opened (and old ones freed) on a helper thread "
                     "ahead of time; the game's audio thread only swaps one in");
+// [ps4 slim] 3 ready per format missed ~14% of the requests in cutscenes (log
+// 007: 2276 of 16000 opened on the spot, each building its MDCT tables on the
+// mixing thread: decode_frame/build_table/posix_memalign in its stack samples).
+REXCVAR_DEFINE_INT32(ps4_xma_decoder_pool_ready, 3, "Audio",
+                     "PS4: opened XMA decoders kept ready per format by the pool")
+    .range(1, 32);
 namespace {
 // [ps4 port] Each guest clear/release of an XMA context needs a fresh FFmpeg
 // decoder (xma_decoder_lifecycle.h), and opening one builds its MDCT tables:
@@ -116,7 +122,7 @@ class Ps4XmaDecoderPool {
   }
 
  private:
-  static constexpr size_t kReady = 3;
+  static size_t Ready() { return size_t(REXCVAR_GET(ps4_xma_decoder_pool_ready)); }
   struct Format {
     int sample_rate = 0, channels = 0;
     bool wanted = false;
@@ -134,7 +140,7 @@ class Ps4XmaDecoderPool {
   Format* Short() {
     if (!codec_) return nullptr;
     for (Format& format : formats_)
-      if (format.wanted && format.ready.size() < kReady) return &format;
+      if (format.wanted && format.ready.size() < Ready()) return &format;
     return nullptr;
   }
   void Run() {

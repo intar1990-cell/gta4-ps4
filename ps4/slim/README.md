@@ -50,7 +50,7 @@ heavier scenes), EQ 12% -> 10% of the mixer. Stack samples of the mixing thread
 (144): 21% in a guest wait for its next request (condition variable, i.e. asleep
 and woken), 12% spinning on guest spinlocks shared with the game's audio update
 thread, the rest in the mixing code. Test 6: `ps4_audio_mix_wait_spin_us = 6000`
-lets the mixer watch for its request instead of sleeping (its own core).
+lets the mixer watch for its request instead of sleeping (its own core); `ps4_xma_decoder_pool_ready = 10` (3 ready decoders per format missed 14% of the requests, each miss opening one on the mixing thread).
 
 ## Measurements on the Slim (logs of 29-30 Nov 2026)
 
