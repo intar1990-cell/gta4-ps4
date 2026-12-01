@@ -1,3 +1,4 @@
+#include "gta4_guest_fma.h"
 #include "gta4_init.h"
 #include "gta4_frontend_hooks.h"
 #include "gta4_input_action_routing.h"

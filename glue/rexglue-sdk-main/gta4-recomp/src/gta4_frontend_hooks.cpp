@@ -1,3 +1,4 @@
+#include "gta4_guest_fma.h"
 #include "gta4_quicksave_hooks.h"
 #include "gta4_aspect_hooks.h"
 #include "gta4_frontend_hooks.h"

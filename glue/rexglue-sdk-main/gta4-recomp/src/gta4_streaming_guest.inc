@@ -112,7 +112,7 @@ static void ClassifyWorldEntityImpl(PPCContext& ctx, uint8_t* base) {
 	temp.u32 = REX_LOAD_U32(ctx.r11.u32 + -27024);
 	ctx.f12.f64 = double(temp.f32);
 	// fmadds f29,f0,f13,f12
-	ctx.f29.f64 = double(float(std::fma(ctx.f0.f64, ctx.f13.f64, ctx.f12.f64)));
+	ctx.f29.f64 = double(float(REX_GUEST_FMA(ctx.f0.f64, ctx.f13.f64, ctx.f12.f64)));
 loc_821D8900:
 	// lwz r11,36(r31)
 	ctx.r11.u64 = REX_LOAD_U32(ctx.r31.u32 + 36);

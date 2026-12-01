@@ -688,8 +688,9 @@ REXCVAR_DEFINE_INT32(ps4_freeze_snapshot_ms, 150, "PS4",
                      "ps4_freeze_snapshots: how long without a frame before the first snapshot (ms)")
     .range(100, 5000);
 REXCVAR_DEFINE_BOOL(ps4_ab_test, false, "PS4",
-                    "Slim test 17: each game start alternates variant A (odd starts: the test's "
-                    "change off) and B (even: on); the count is kept in /data/LibertyRecomp");
+                    "Slim test 18: each game start alternates variant A (odd starts: test 18's "
+                    "rewrites on) and B (even: all of them off); the count is kept in "
+                    "/data/LibertyRecomp/ps4_ab_count18.txt");
 REXCVAR_DEFINE_BOOL(ps4_global_lock_spin, false, "PS4",
                     "The global critical region's lock spins, yields, naps (the PS5 way) instead "
                     "of libkernel's pthread mutex");
@@ -759,7 +760,7 @@ static void Ps4Profiler() {
       if (variant < 0) {
         variant = 0;
         if (REXCVAR_GET(ps4_ab_test)) {
-          const char* path = "/data/LibertyRecomp/ps4_ab_count.txt";
+          const char* path = "/data/LibertyRecomp/ps4_ab_count18.txt";
           unsigned count = 0;
           if (FILE* f = std::fopen(path, "r")) {
             if (std::fscanf(f, "%u", &count) != 1) count = 0;
@@ -773,9 +774,12 @@ static void Ps4Profiler() {
           variant = (count % 2) == 0 ? 1 : 0;
           REXLOG_WARN("ps4 A/B: game start {} -> variant {}", count, variant ? "B" : "A");
         }
-        const bool short_waits = REXCVAR_GET(ps4_ab_test) ? variant == 1 : REXCVAR_GET(ps4_short_waits);
+        // [ps4 slim 18] Variant B turns every test 18 rewrite off (each also has its own cvar).
+        rex::frame_stats::g_ps4_t18.store(variant == 0, std::memory_order_relaxed);
+        REXLOG_WARN("ps4 test 18 rewrites: {}", variant == 0 ? "on (variant A)" : "off (variant B)");
+        const bool short_waits = REXCVAR_GET(ps4_short_waits);
         rex::thread::g_ps4_short_waits.store(short_waits, std::memory_order_relaxed);
-        REXLOG_WARN("ps4 short waits: {}", short_waits ? "yield (variant B)" : "1 ms naps");
+        REXLOG_WARN("ps4 short waits: {}", short_waits ? "yield" : "1 ms naps");
       }
       {
         const bool want = REXCVAR_GET(ps4_global_lock_spin);

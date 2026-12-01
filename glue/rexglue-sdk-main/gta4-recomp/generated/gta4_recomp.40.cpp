@@ -9,27 +9,29 @@ bool GTA4_Ps4GuestReadGuardContext(uint32_t address, const char* operation,
 void GTA4_Ps4GuestStoreTrace(const char* site, uint32_t address, uint32_t base,
 							 uint32_t index, uint32_t value, uint32_t lr);
 #if REX_PLATFORM_PS4
+// [ps4 slim 18] The page check runs inline; the guard function only for that page
+// (it returned true, read normally, for every other address).
 #undef REX_LOAD_U8
 #define REX_LOAD_U8(x) \
-	(GTA4_Ps4GuestReadGuardContext((u32)(x), "read8", ctx) \
+	((((u32)(x) - 0x10ac1000u) >= 0x1000u || GTA4_Ps4GuestReadGuardContext((u32)(x), "read8", ctx)) \
 		? (REX_TRACE_GUEST_ADDR_OP(x, "read8"), \
 			*(volatile u8*)(base + (u32)(x) + REX_PHYS_HOST_OFFSET(x))) \
 		: 0u)
 #undef REX_LOAD_U16
 #define REX_LOAD_U16(x) \
-	(GTA4_Ps4GuestReadGuardContext((u32)(x), "read16", ctx) \
+	((((u32)(x) - 0x10ac1000u) >= 0x1000u || GTA4_Ps4GuestReadGuardContext((u32)(x), "read16", ctx)) \
 		? (REX_TRACE_GUEST_ADDR_OP(x, "read16"), \
 			__builtin_bswap16(*(volatile u16*)(base + (u32)(x) + REX_PHYS_HOST_OFFSET(x)))) \
 		: 0u)
 #undef REX_LOAD_U32
 #define REX_LOAD_U32(x) \
-	(GTA4_Ps4GuestReadGuardContext((u32)(x), "read32", ctx) \
+	((((u32)(x) - 0x10ac1000u) >= 0x1000u || GTA4_Ps4GuestReadGuardContext((u32)(x), "read32", ctx)) \
 		? (REX_TRACE_GUEST_ADDR_OP(x, "read32"), \
 			__builtin_bswap32(*(volatile u32*)(base + (u32)(x) + REX_PHYS_HOST_OFFSET(x)))) \
 		: 0u)
 #undef REX_LOAD_U64
 #define REX_LOAD_U64(x) \
-	(GTA4_Ps4GuestReadGuardContext((u32)(x), "read64", ctx) \
+	((((u32)(x) - 0x10ac1000u) >= 0x1000u || GTA4_Ps4GuestReadGuardContext((u32)(x), "read64", ctx)) \
 		? (REX_TRACE_GUEST_ADDR_OP(x, "read64"), \
 			__builtin_bswap64(*(volatile u64*)(base + (u32)(x) + REX_PHYS_HOST_OFFSET(x)))) \
 		: 0ull)
@@ -9498,7 +9500,8 @@ loc_8256E6A0:
 	// bctrl 
 	ctx.lr = 0x8256E6D8;
 	{ ctx.v0 = v0; ctx.v1 = v1; ctx.v13 = v13; REX_CALL_INDIRECT_FUNC(ctr.u32); v0 = ctx.v0; v1 = ctx.v1; v13 = ctx.v13; }
-	GTA4_Ps4GuestCallbackReadTrace(r30.u32 + 32, r30.u32, ctr.u32, ctx);
+	// [ps4 slim 18] (The trace only reports these two pages: no call for any other.)
+	if ((((r30.u32 + 32) - 0x10a96000u) < 0x1000u) || (((r30.u32 + 32) - 0x10ac1000u) < 0x1000u)) GTA4_Ps4GuestCallbackReadTrace(r30.u32 + 32, r30.u32, ctr.u32, ctx);
 	// lwz r11,32(r30)
 	ctx.r11.u64 = REX_LOAD_U32(r30.u32 + 32);
 	// clrlwi r11,r11,31

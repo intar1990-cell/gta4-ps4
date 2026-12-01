@@ -436,7 +436,7 @@ loc_82255480:
 	// extsw r8,r29
 	ctx.r8.s64 = ctx.r29.s32;
 	// fmadds f0,f0,f27,f10
-	ctx.f0.f64 = double(float(std::fma(ctx.f0.f64, ctx.f27.f64, ctx.f10.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f0.f64, ctx.f27.f64, ctx.f10.f64)));
 	// lfs f13,116(r1)
 	temp.u32 = REX_LOAD_U32(ctx.r1.u32 + 116);
 	ctx.f13.f64 = double(temp.f32);

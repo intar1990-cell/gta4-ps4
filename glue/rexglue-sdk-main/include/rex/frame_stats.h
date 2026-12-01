@@ -25,6 +25,10 @@ inline std::atomic<uint32_t> g_history_us[kHistory];
 // [ps5 port] Set while FSR 3 frame generation is chosen and the device can
 // run it; with it off (or unavailable) presentation is decoupled.
 inline std::atomic<bool> g_frame_generation_active{false};
+// [ps4 slim 18] False in variant B of the A/B test (ps4_ab_test): every test 18
+// rewrite then runs the old code. Each rewrite also has its own cvar.
+inline std::atomic<bool> g_ps4_t18{true};
+inline bool Ps4T18() { return g_ps4_t18.load(std::memory_order_relaxed); }
 // The guest's timed sleeps (KeDelayExecutionThread of 1 ms or more): how many,
 // and the time asked for against the time they took (PS4 audio line).
 inline std::atomic<uint64_t> g_guest_sleeps{0}, g_guest_sleep_requested_us{0},

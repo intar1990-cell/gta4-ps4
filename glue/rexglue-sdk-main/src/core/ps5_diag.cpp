@@ -594,6 +594,9 @@ REXCVAR_DEFINE_INT32(ps4_renderer_cores, 0, "PS4",
                      "(0: anywhere but the audio core). 0x0f keeps them on one module (cores 0-3), "
                      "whose shared L2 then holds the commands they hand on")
     .range(0, 0x7F);
+REXCVAR_DEFINE_BOOL(ps4_renderer_one_module, true, "PS4",
+                    "Slim test 18: with ps4_renderer_cores at 0, the render chain (game render "
+                    "thread, worker, recorder) runs on cores 0-3, one module sharing one L2");
 REXCVAR_DEFINE_INT32(ps4_audio_worker_cores, 0, "PS4",
                      "CPU mask for the audio worker (runs the game's sound callback and feeds the "
                      "output) apart from the game's mixing thread (0: both on the audio core). "
@@ -628,7 +631,14 @@ void ApplyPs4AudioCoreLayout() {
   // [ps4 port] The renderer's chain (game render thread -> worker -> recorder)
   // passes every command on: on one module, the next thread finds it in the
   // shared L2 instead of fetching it from the other module.
-  uint64_t renderer_mask = other_mask & uint64_t(REXCVAR_GET(ps4_renderer_cores));
+  // [ps4 slim 18] ps4_renderer_one_module: with ps4_renderer_cores left at 0,
+  // the chain goes on module 0 (cores 0-3) in variant A of the A/B test. Test
+  // 17's profiles: the recorder spends ~30 us per draw, most of it waiting for
+  // memory, much of it command data the worker on the other module just wrote.
+  int32_t renderer_cores = REXCVAR_GET(ps4_renderer_cores);
+  if (!renderer_cores && REXCVAR_GET(ps4_renderer_one_module) && rex::frame_stats::Ps4T18())
+    renderer_cores = 0x0F;
+  uint64_t renderer_mask = other_mask & uint64_t(renderer_cores);
   if (!renderer_mask) renderer_mask = other_mask;
   if (const uint64_t others = other_mask & uint64_t(REXCVAR_GET(ps4_other_cores))) other_mask = others;
   const uintptr_t title_thread = rex::frame_stats::g_title_thread.load(std::memory_order_relaxed);

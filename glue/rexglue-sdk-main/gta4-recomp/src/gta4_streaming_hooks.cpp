@@ -1,3 +1,4 @@
+#include "gta4_guest_fma.h"
 #include "gta4_streaming_hooks.h"
 #include "gta4_streaming_policy.h"
 #include "gta4_streaming_trace_policy.h"

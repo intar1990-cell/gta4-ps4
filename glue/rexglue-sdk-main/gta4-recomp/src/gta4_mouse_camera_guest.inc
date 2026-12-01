@@ -61,7 +61,7 @@ extern "C" void sub_825337F0(PPCContext& ctx, uint8_t* base) {
 	// fsubs f12,f30,f0
 	ctx.f12.f64 = double(float(ctx.f30.f64 - ctx.f0.f64));
 	// fmadds f0,f12,f13,f0
-	ctx.f0.f64 = double(float(std::fma(ctx.f12.f64, ctx.f13.f64, ctx.f0.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f12.f64, ctx.f13.f64, ctx.f0.f64)));
 	// stfs f0,640(r31)
 	temp.f32 = float(ctx.f0.f64);
 	REX_STORE_U32(ctx.r31.u32 + 640, temp.u32);
@@ -136,7 +136,7 @@ loc_825338BC:
 	// lis r11,-32256
 	ctx.r11.s64 = -2113929216;
 	// fmadds f1,f29,f29,f0
-	ctx.f1.f64 = double(float(std::fma(ctx.f29.f64, ctx.f29.f64, ctx.f0.f64)));
+	ctx.f1.f64 = double(float(REX_GUEST_FMA(ctx.f29.f64, ctx.f29.f64, ctx.f0.f64)));
 	// lfs f0,2612(r11)
 	temp.u32 = REX_LOAD_U32(ctx.r11.u32 + 2612);
 	ctx.f0.f64 = double(temp.f32);
@@ -193,7 +193,7 @@ loc_825338E4:
 	temp.u32 = REX_LOAD_U32(ctx.r11.u32 + ctx.r10.u32);
 	ctx.f12.f64 = double(temp.f32);
 	// fmadds f0,f12,f0,f13
-	ctx.f0.f64 = double(float(std::fma(ctx.f12.f64, ctx.f0.f64, ctx.f13.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f12.f64, ctx.f0.f64, ctx.f13.f64)));
 	// stfs f0,520(r31)
 	temp.f32 = float(ctx.f0.f64);
 	REX_STORE_U32(ctx.r31.u32 + 520, temp.u32);
@@ -360,12 +360,12 @@ loc_825339F4:
 	// fmuls f9,f13,f27
 	ctx.f9.f64 = double(float(ctx.f13.f64 * ctx.f27.f64));
 	// fmadds f30,f12,f0,f9
-	ctx.f30.f64 = double(float(std::fma(ctx.f12.f64, ctx.f0.f64, ctx.f9.f64)));
+	ctx.f30.f64 = double(float(REX_GUEST_FMA(ctx.f12.f64, ctx.f0.f64, ctx.f9.f64)));
 	// stfs f30,512(r31)
 	temp.f32 = float(ctx.f30.f64);
 	REX_STORE_U32(ctx.r31.u32 + 512, temp.u32);
 	// fmadds f0,f13,f28,f11
-	ctx.f0.f64 = double(float(std::fma(ctx.f13.f64, ctx.f28.f64, ctx.f11.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f13.f64, ctx.f28.f64, ctx.f11.f64)));
 	// stfs f0,516(r31)
 	temp.f32 = float(ctx.f0.f64);
 	REX_STORE_U32(ctx.r31.u32 + 516, temp.u32);
@@ -383,7 +383,7 @@ ctx.f30.f64 += gta4::input::MouseRotationRate(native_mouse.pitch, gta4::input::L
 	// fmuls f0,f0,f29
 	ctx.f0.f64 = double(float(ctx.f0.f64 * ctx.f29.f64));
 	// fmadds f0,f0,f31,f10
-	ctx.f0.f64 = double(float(std::fma(ctx.f0.f64, ctx.f31.f64, ctx.f10.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f0.f64, ctx.f31.f64, ctx.f10.f64)));
 	// stfs f0,80(r1)
 	temp.f32 = float(ctx.f0.f64);
 	REX_STORE_U32(ctx.r1.u32 + 80, temp.u32);
@@ -419,7 +419,7 @@ ctx.f30.f64 += gta4::input::MouseRotationRate(native_mouse.pitch, gta4::input::L
 	// fmuls f0,f0,f29
 	ctx.f0.f64 = double(float(ctx.f0.f64 * ctx.f29.f64));
 	// fmadds f0,f0,f31,f13
-	ctx.f0.f64 = double(float(std::fma(ctx.f0.f64, ctx.f31.f64, ctx.f13.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f0.f64, ctx.f31.f64, ctx.f13.f64)));
 	// stfs f0,580(r31)
 	temp.f32 = float(ctx.f0.f64);
 	REX_STORE_U32(ctx.r31.u32 + 580, temp.u32);
@@ -429,7 +429,7 @@ ctx.f30.f64 += gta4::input::MouseRotationRate(native_mouse.pitch, gta4::input::L
 	// fmuls f0,f0,f30
 	ctx.f0.f64 = double(float(ctx.f0.f64 * ctx.f30.f64));
 	// fmadds f0,f0,f31,f12
-	ctx.f0.f64 = double(float(std::fma(ctx.f0.f64, ctx.f31.f64, ctx.f12.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f0.f64, ctx.f31.f64, ctx.f12.f64)));
 	// stfs f0,576(r31)
 	temp.f32 = float(ctx.f0.f64);
 	REX_STORE_U32(ctx.r31.u32 + 576, temp.u32);
@@ -563,7 +563,7 @@ loc_82533B3C:
 	temp.u32 = REX_LOAD_U32(ctx.r30.u32 + 17420);
 	ctx.f13.f64 = double(temp.f32);
 	// fmadds f0,f11,f13,f0
-	ctx.f0.f64 = double(float(std::fma(ctx.f11.f64, ctx.f13.f64, ctx.f0.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f11.f64, ctx.f13.f64, ctx.f0.f64)));
 	// stfs f0,576(r31)
 	temp.f32 = float(ctx.f0.f64);
 	REX_STORE_U32(ctx.r31.u32 + 576, temp.u32);
@@ -579,7 +579,7 @@ loc_82533B88:
 	temp.u32 = REX_LOAD_U32(ctx.r30.u32 + 17420);
 	ctx.f0.f64 = double(temp.f32);
 	// fmadds f0,f13,f0,f12
-	ctx.f0.f64 = double(float(std::fma(ctx.f13.f64, ctx.f0.f64, ctx.f12.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f13.f64, ctx.f0.f64, ctx.f12.f64)));
 	// stfs f0,580(r31)
 	temp.f32 = float(ctx.f0.f64);
 	REX_STORE_U32(ctx.r31.u32 + 580, temp.u32);
@@ -602,7 +602,7 @@ loc_82533BA4:
 	temp.u32 = REX_LOAD_U32(ctx.r31.u32 + 504);
 	ctx.f13.f64 = double(temp.f32);
 	// fmadds f0,f0,f31,f13
-	ctx.f0.f64 = double(float(std::fma(ctx.f0.f64, ctx.f31.f64, ctx.f13.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f0.f64, ctx.f31.f64, ctx.f13.f64)));
 	// stfs f0,504(r31)
 	temp.f32 = float(ctx.f0.f64);
 	REX_STORE_U32(ctx.r31.u32 + 504, temp.u32);
@@ -697,7 +697,7 @@ loc_82533C38:
 	// cmplwi cr6,r8,0
 	ctx.cr6.compare<uint32_t>(ctx.r8.u32, 0, ctx.xer);
 	// fmadds f0,f12,f13,f0
-	ctx.f0.f64 = double(float(std::fma(ctx.f12.f64, ctx.f13.f64, ctx.f0.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f12.f64, ctx.f13.f64, ctx.f0.f64)));
 	// beq cr6,0x82533c80
 	if (ctx.cr6.eq) goto loc_82533C80;
 	// cmplwi cr6,r10,0
@@ -719,7 +719,7 @@ loc_82533C38:
 	// fsubs f12,f12,f0
 	ctx.f12.f64 = double(float(ctx.f12.f64 - ctx.f0.f64));
 	// fmadds f0,f12,f13,f0
-	ctx.f0.f64 = double(float(std::fma(ctx.f12.f64, ctx.f13.f64, ctx.f0.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f12.f64, ctx.f13.f64, ctx.f0.f64)));
 	// stfs f0,684(r31)
 	temp.f32 = float(ctx.f0.f64);
 	REX_STORE_U32(ctx.r31.u32 + 684, temp.u32);
@@ -1236,7 +1236,7 @@ loc_825ED67C:
 	// lis r11,-32255
 	ctx.r11.s64 = -2113863680;
 	// fmadds f12,f11,f13,f12
-	ctx.f12.f64 = double(float(std::fma(ctx.f11.f64, ctx.f13.f64, ctx.f12.f64)));
+	ctx.f12.f64 = double(float(REX_GUEST_FMA(ctx.f11.f64, ctx.f13.f64, ctx.f12.f64)));
 	// lfs f13,-17764(r11)
 	temp.u32 = REX_LOAD_U32(ctx.r11.u32 + -17764);
 	ctx.f13.f64 = double(temp.f32);
@@ -1354,7 +1354,7 @@ loc_825ED760:
 	ctx.fpscr.disableFlushMode();
 	ctx.f0.f64 = double(float(ctx.f29.f64 * ctx.f29.f64));
 	// fmadds f1,f28,f28,f0
-	ctx.f1.f64 = double(float(std::fma(ctx.f28.f64, ctx.f28.f64, ctx.f0.f64)));
+	ctx.f1.f64 = double(float(REX_GUEST_FMA(ctx.f28.f64, ctx.f28.f64, ctx.f0.f64)));
 	// lfs f0,2612(r24)
 	temp.u32 = REX_LOAD_U32(ctx.r24.u32 + 2612);
 	ctx.f0.f64 = double(temp.f32);
@@ -1403,7 +1403,7 @@ loc_825ED784:
 	temp.u32 = REX_LOAD_U32(ctx.r11.u32 + ctx.r10.u32);
 	ctx.f12.f64 = double(temp.f32);
 	// fmadds f0,f12,f0,f13
-	ctx.f0.f64 = double(float(std::fma(ctx.f12.f64, ctx.f0.f64, ctx.f13.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f12.f64, ctx.f0.f64, ctx.f13.f64)));
 	// stfs f0,340(r31)
 	temp.f32 = float(ctx.f0.f64);
 	REX_STORE_U32(ctx.r31.u32 + 340, temp.u32);
@@ -1577,12 +1577,12 @@ loc_825ED8A0:
 	// fmuls f7,f12,f30
 	ctx.f7.f64 = double(float(ctx.f12.f64 * ctx.f30.f64));
 	// fmadds f12,f12,f31,f11
-	ctx.f12.f64 = double(float(std::fma(ctx.f12.f64, ctx.f31.f64, ctx.f11.f64)));
+	ctx.f12.f64 = double(float(REX_GUEST_FMA(ctx.f12.f64, ctx.f31.f64, ctx.f11.f64)));
 	// stfs f12,336(r31)
 	temp.f32 = float(ctx.f12.f64);
 	REX_STORE_U32(ctx.r31.u32 + 336, temp.u32);
 	// fmadds f0,f10,f0,f7
-	ctx.f0.f64 = double(float(std::fma(ctx.f10.f64, ctx.f0.f64, ctx.f7.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f10.f64, ctx.f0.f64, ctx.f7.f64)));
 	// stfs f0,332(r31)
 	temp.f32 = float(ctx.f0.f64);
 	REX_STORE_U32(ctx.r31.u32 + 332, temp.u32);
@@ -1595,7 +1595,7 @@ native_mouse = gta4::input::TakeMouseRotation(base, ctx.r28.u32, ctx.r31.u32, ct
 	// fmuls f0,f11,f0
 	ctx.f0.f64 = double(float(ctx.f11.f64 * ctx.f0.f64));
 	// fmadds f0,f0,f13,f9
-	ctx.f0.f64 = double(float(std::fma(ctx.f0.f64, ctx.f13.f64, ctx.f9.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f0.f64, ctx.f13.f64, ctx.f9.f64)));
 ctx.f0.f64 += native_mouse.pitch;
 	// stfs f0,324(r31)
 	temp.f32 = float(ctx.f0.f64);
@@ -1606,7 +1606,7 @@ ctx.f0.f64 += native_mouse.pitch;
 	// fmuls f0,f12,f0
 	ctx.f0.f64 = double(float(ctx.f12.f64 * ctx.f0.f64));
 	// fmadds f1,f0,f13,f8
-	ctx.f1.f64 = double(float(std::fma(ctx.f0.f64, ctx.f13.f64, ctx.f8.f64)));
+	ctx.f1.f64 = double(float(REX_GUEST_FMA(ctx.f0.f64, ctx.f13.f64, ctx.f8.f64)));
 ctx.f1.f64 += native_mouse.yaw;
 	// stfs f1,328(r31)
 	temp.f32 = float(ctx.f1.f64);
@@ -1816,7 +1816,7 @@ loc_825EDA44:
 loc_825EDA50:
 	// fmadds f0,f13,f31,f0
 	ctx.fpscr.disableFlushMode();
-	ctx.f0.f64 = double(float(std::fma(ctx.f13.f64, ctx.f31.f64, ctx.f0.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f13.f64, ctx.f31.f64, ctx.f0.f64)));
 	// stfs f0,352(r31)
 	temp.f32 = float(ctx.f0.f64);
 	REX_STORE_U32(ctx.r31.u32 + 352, temp.u32);
@@ -2064,7 +2064,7 @@ loc_825EDBB8:
 	temp.u32 = REX_LOAD_U32(ctx.r11.u32 + -13736);
 	ctx.f30.f64 = double(temp.f32);
 	// fmadds f0,f12,f13,f0
-	ctx.f0.f64 = double(float(std::fma(ctx.f12.f64, ctx.f13.f64, ctx.f0.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f12.f64, ctx.f13.f64, ctx.f0.f64)));
 	// stfs f0,348(r31)
 	temp.f32 = float(ctx.f0.f64);
 	REX_STORE_U32(ctx.r31.u32 + 348, temp.u32);
@@ -2292,9 +2292,9 @@ loc_825EDD34:
 	// fsel f0,f10,f0,f27
 	ctx.f0.f64 = ctx.f10.f64 >= 0.0 ? ctx.f0.f64 : ctx.f27.f64;
 	// fmadds f13,f0,f30,f13
-	ctx.f13.f64 = double(float(std::fma(ctx.f0.f64, ctx.f30.f64, ctx.f13.f64)));
+	ctx.f13.f64 = double(float(REX_GUEST_FMA(ctx.f0.f64, ctx.f30.f64, ctx.f13.f64)));
 	// fmadds f2,f0,f31,f12
-	ctx.f2.f64 = double(float(std::fma(ctx.f0.f64, ctx.f31.f64, ctx.f12.f64)));
+	ctx.f2.f64 = double(float(REX_GUEST_FMA(ctx.f0.f64, ctx.f31.f64, ctx.f12.f64)));
 	// fadds f1,f13,f11
 	ctx.f1.f64 = double(float(ctx.f13.f64 + ctx.f11.f64));
 	// bl 0x823710b8
@@ -2701,9 +2701,9 @@ loc_82543104:
 	// cmplwi cr6,r28,0
 	ctx.cr6.compare<uint32_t>(ctx.r28.u32, 0, ctx.xer);
 	// fmadds f0,f0,f0,f13
-	ctx.f0.f64 = double(float(std::fma(ctx.f0.f64, ctx.f0.f64, ctx.f13.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f0.f64, ctx.f0.f64, ctx.f13.f64)));
 	// fmadds f0,f12,f12,f0
-	ctx.f0.f64 = double(float(std::fma(ctx.f12.f64, ctx.f12.f64, ctx.f0.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f12.f64, ctx.f12.f64, ctx.f0.f64)));
 	// fsqrts f31,f0
 	ctx.f31.f64 = double(float(sqrt(ctx.f0.f64)));
 	// beq cr6,0x8254314c
@@ -2954,7 +2954,7 @@ loc_825432AC:
 	// mr r4,r30
 	ctx.r4.u64 = ctx.r30.u64;
 	// fmadds f23,f0,f13,f29
-	ctx.f23.f64 = double(float(std::fma(ctx.f0.f64, ctx.f13.f64, ctx.f29.f64)));
+	ctx.f23.f64 = double(float(REX_GUEST_FMA(ctx.f0.f64, ctx.f13.f64, ctx.f29.f64)));
 	// stfs f23,148(r1)
 	temp.f32 = float(ctx.f23.f64);
 	REX_STORE_U32(ctx.r1.u32 + 148, temp.u32);
@@ -3247,7 +3247,7 @@ loc_82543430:
 	// addi r11,r1,128
 	ctx.r11.s64 = ctx.r1.s64 + 128;
 	// fmadds f0,f0,f0,f12
-	ctx.f0.f64 = double(float(std::fma(ctx.f0.f64, ctx.f0.f64, ctx.f12.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f0.f64, ctx.f0.f64, ctx.f12.f64)));
 	// vor v7,v0,v0
 	simde_mm_store_si128((simde__m128i*)ctx.v7.u8, simde_mm_load_si128((simde__m128i*)ctx.v0.u8));
 	// vcmpeqfp v0,v0,v12
@@ -3255,7 +3255,7 @@ loc_82543430:
 	simde_mm_store_ps(ctx.v0.f32, simde_mm_cmpeq_ps(simde_mm_load_ps(ctx.v0.f32), simde_mm_load_ps(ctx.v12.f32)));
 	// fmadds f0,f13,f13,f0
 	ctx.fpscr.disableFlushModeUnconditional();
-	ctx.f0.f64 = double(float(std::fma(ctx.f13.f64, ctx.f13.f64, ctx.f0.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f13.f64, ctx.f13.f64, ctx.f0.f64)));
 	// vsel v0,v7,v8,v0
 	simde_mm_store_si128((simde__m128i*)ctx.v0.u8, simde_mm_or_si128(simde_mm_andnot_si128(simde_mm_load_si128((simde__m128i*)ctx.v0.u8), simde_mm_load_si128((simde__m128i*)ctx.v7.u8)), simde_mm_and_si128(simde_mm_load_si128((simde__m128i*)ctx.v0.u8), simde_mm_load_si128((simde__m128i*)ctx.v8.u8))));
 	// vmulfp128 v12,v0,v0
@@ -3877,7 +3877,7 @@ loc_825438A4:
 	// fmuls f0,f30,f0
 	ctx.f0.f64 = double(float(ctx.f30.f64 * ctx.f0.f64));
 	// fmadds f0,f13,f31,f0
-	ctx.f0.f64 = double(float(std::fma(ctx.f13.f64, ctx.f31.f64, ctx.f0.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f13.f64, ctx.f31.f64, ctx.f0.f64)));
 	// stfs f0,780(r31)
 	temp.f32 = float(ctx.f0.f64);
 	REX_STORE_U32(ctx.r31.u32 + 780, temp.u32);
@@ -3909,7 +3909,7 @@ loc_825438D8:
 	temp.u32 = REX_LOAD_U32(ctx.r31.u32 + 780);
 	ctx.f13.f64 = double(temp.f32);
 	// fmadds f1,f13,f21,f0
-	ctx.f1.f64 = double(float(std::fma(ctx.f13.f64, ctx.f21.f64, ctx.f0.f64)));
+	ctx.f1.f64 = double(float(REX_GUEST_FMA(ctx.f13.f64, ctx.f21.f64, ctx.f0.f64)));
 native_mouse = gta4::input::TakeMouseRotation(base, native_control, ctx.r31.u32, gta4::input::LoadFloat(base, ctx.r31.u32 + 96), true);
 if (!native_yaw_allowed) native_mouse.yaw = 0;
 ctx.f1.f64 += native_mouse.yaw;
@@ -3932,7 +3932,7 @@ ctx.f1.f64 += native_mouse.yaw;
 	temp.f32 = float(ctx.f1.f64);
 	REX_STORE_U32(ctx.r31.u32 + 776, temp.u32);
 	// fmadds f0,f30,f0,f13
-	ctx.f0.f64 = double(float(std::fma(ctx.f30.f64, ctx.f0.f64, ctx.f13.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f30.f64, ctx.f0.f64, ctx.f13.f64)));
 	// stfs f0,784(r31)
 	temp.f32 = float(ctx.f0.f64);
 	REX_STORE_U32(ctx.r31.u32 + 784, temp.u32);
@@ -3985,7 +3985,7 @@ ctx.f0.f64 += native_mouse.pitch;
 	temp.f32 = float(ctx.f0.f64);
 	REX_STORE_U32(ctx.r31.u32 + 772, temp.u32);
 	// fmadds f31,f21,f13,f27
-	ctx.f31.f64 = double(float(std::fma(ctx.f21.f64, ctx.f13.f64, ctx.f27.f64)));
+	ctx.f31.f64 = double(float(REX_GUEST_FMA(ctx.f21.f64, ctx.f13.f64, ctx.f27.f64)));
 ctx.f31.f64 += native_mouse.pitch;
 	// fcmpu cr6,f0,f19
 	ctx.cr6.compare(ctx.f0.f64, ctx.f19.f64);
@@ -4404,7 +4404,7 @@ loc_82543BE0:
 	// fsubs f12,f12,f0
 	ctx.f12.f64 = double(float(ctx.f12.f64 - ctx.f0.f64));
 	// fmadds f0,f12,f13,f0
-	ctx.f0.f64 = double(float(std::fma(ctx.f12.f64, ctx.f13.f64, ctx.f0.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f12.f64, ctx.f13.f64, ctx.f0.f64)));
 	// stfs f0,96(r31)
 	temp.f32 = float(ctx.f0.f64);
 	REX_STORE_U32(ctx.r31.u32 + 96, temp.u32);
@@ -4575,7 +4575,7 @@ native_mouse = gta4::input::TakeMouseRotation(base, native_control, ctx.r31.u32,
 	// lis r11,-32254
 	ctx.r11.s64 = -2113798144;
 	// fmadds f0,f13,f0,f12
-	ctx.f0.f64 = double(float(std::fma(ctx.f13.f64, ctx.f0.f64, ctx.f12.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f13.f64, ctx.f0.f64, ctx.f12.f64)));
 ctx.f0.f64 += native_mouse.pitch;
 	// stfs f0,772(r31)
 	temp.f32 = float(ctx.f0.f64);
@@ -5022,7 +5022,7 @@ loc_8253ED74:
 	temp.u32 = REX_LOAD_U32(ctx.r1.u32 + 112);
 	ctx.f0.f64 = double(temp.f32);
 	// fmadds f0,f0,f0,f13
-	ctx.f0.f64 = double(float(std::fma(ctx.f0.f64, ctx.f0.f64, ctx.f13.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f0.f64, ctx.f0.f64, ctx.f13.f64)));
 	// fsqrts f1,f0
 	ctx.f1.f64 = double(float(sqrt(ctx.f0.f64)));
 	// bl 0x8236a6f0
@@ -5287,9 +5287,9 @@ loc_8253AC18:
 	// rlwinm r14,r11,27,31,31
 	ctx.r14.u64 = __builtin_rotateleft64(ctx.r11.u32 | (ctx.r11.u64 << 32), 27) & 0x1;
 	// fmadds f0,f0,f0,f12
-	ctx.f0.f64 = double(float(std::fma(ctx.f0.f64, ctx.f0.f64, ctx.f12.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f0.f64, ctx.f0.f64, ctx.f12.f64)));
 	// fmadds f0,f13,f13,f0
-	ctx.f0.f64 = double(float(std::fma(ctx.f13.f64, ctx.f13.f64, ctx.f0.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f13.f64, ctx.f13.f64, ctx.f0.f64)));
 	// fsqrts f31,f0
 	ctx.f31.f64 = double(float(sqrt(ctx.f0.f64)));
 	// bl 0x82369a08
@@ -5646,7 +5646,7 @@ loc_8253AED8:
 	temp.u32 = REX_LOAD_U32(ctx.r11.u32 + 18868);
 	ctx.f13.f64 = double(temp.f32);
 	// fmadds f0,f12,f13,f0
-	ctx.f0.f64 = double(float(std::fma(ctx.f12.f64, ctx.f13.f64, ctx.f0.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f12.f64, ctx.f13.f64, ctx.f0.f64)));
 	// stfs f0,380(r31)
 	temp.f32 = float(ctx.f0.f64);
 	REX_STORE_U32(ctx.r31.u32 + 380, temp.u32);
@@ -6019,7 +6019,7 @@ loc_8253B16C:
 	temp.u32 = REX_LOAD_U32(ctx.r11.u32 + 18832);
 	ctx.f13.f64 = double(temp.f32);
 	// fmadds f0,f12,f13,f0
-	ctx.f0.f64 = double(float(std::fma(ctx.f12.f64, ctx.f13.f64, ctx.f0.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f12.f64, ctx.f13.f64, ctx.f0.f64)));
 	// stfs f0,372(r31)
 	temp.f32 = float(ctx.f0.f64);
 	REX_STORE_U32(ctx.r31.u32 + 372, temp.u32);
@@ -6144,9 +6144,9 @@ loc_8253B1E8:
 	temp.u32 = REX_LOAD_U32(ctx.r1.u32 + 200);
 	ctx.f13.f64 = double(temp.f32);
 	// fmadds f0,f0,f0,f12
-	ctx.f0.f64 = double(float(std::fma(ctx.f0.f64, ctx.f0.f64, ctx.f12.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f0.f64, ctx.f0.f64, ctx.f12.f64)));
 	// fmadds f0,f13,f13,f0
-	ctx.f0.f64 = double(float(std::fma(ctx.f13.f64, ctx.f13.f64, ctx.f0.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f13.f64, ctx.f13.f64, ctx.f0.f64)));
 	// fsqrts f21,f0
 	ctx.f21.f64 = double(float(sqrt(ctx.f0.f64)));
 	// fcmpu cr6,f21,f22
@@ -6408,7 +6408,7 @@ loc_8253B3E0:
 	// lis r23,-32256
 	ctx.r23.s64 = -2113929216;
 	// fmadds f0,f0,f0,f13
-	ctx.f0.f64 = double(float(std::fma(ctx.f0.f64, ctx.f0.f64, ctx.f13.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f0.f64, ctx.f0.f64, ctx.f13.f64)));
 	// fsqrts f20,f0
 	ctx.f20.f64 = double(float(sqrt(ctx.f0.f64)));
 	// beq cr6,0x8253b40c
@@ -6587,9 +6587,9 @@ loc_8253B454:
 	ea = (ctx.r9.u32) & ~0xF;
 	simde_mm_store_si128((simde__m128i*)ctx.v127.u8, simde_mm_shuffle_epi8(simde_mm_load_si128((simde__m128i*)REX_RAW_ADDR(ea)), simde_mm_load_si128((simde__m128i*)VectorMaskL)));
 	// fmadds f0,f11,f0,f12
-	ctx.f0.f64 = double(float(std::fma(ctx.f11.f64, ctx.f0.f64, ctx.f12.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f11.f64, ctx.f0.f64, ctx.f12.f64)));
 	// fmadds f0,f13,f10,f0
-	ctx.f0.f64 = double(float(std::fma(ctx.f13.f64, ctx.f10.f64, ctx.f0.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f13.f64, ctx.f10.f64, ctx.f0.f64)));
 	// stfs f0,128(r1)
 	temp.f32 = float(ctx.f0.f64);
 	REX_STORE_U32(ctx.r1.u32 + 128, temp.u32);
@@ -6633,9 +6633,9 @@ loc_8253B454:
 	temp.u32 = REX_LOAD_U32(ctx.r1.u32 + 200);
 	ctx.f13.f64 = double(temp.f32);
 	// fmadds f0,f0,f0,f12
-	ctx.f0.f64 = double(float(std::fma(ctx.f0.f64, ctx.f0.f64, ctx.f12.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f0.f64, ctx.f0.f64, ctx.f12.f64)));
 	// fmadds f0,f13,f13,f0
-	ctx.f0.f64 = double(float(std::fma(ctx.f13.f64, ctx.f13.f64, ctx.f0.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f13.f64, ctx.f13.f64, ctx.f0.f64)));
 	// lfd f13,-4848(r11)
 	ctx.f13.u64 = REX_LOAD_U64(ctx.r11.u32 + -4848);
 	// lis r11,-32244
@@ -6971,7 +6971,7 @@ loc_8253B768:
 	temp.u32 = REX_LOAD_U32(ctx.r11.u32 + 18640);
 	ctx.f0.f64 = double(temp.f32);
 	// fmadds f10,f13,f0,f12
-	ctx.f10.f64 = double(float(std::fma(ctx.f13.f64, ctx.f0.f64, ctx.f12.f64)));
+	ctx.f10.f64 = double(float(REX_GUEST_FMA(ctx.f13.f64, ctx.f0.f64, ctx.f12.f64)));
 	// stfs f10,140(r1)
 	temp.f32 = float(ctx.f10.f64);
 	REX_STORE_U32(ctx.r1.u32 + 140, temp.u32);
@@ -7064,7 +7064,7 @@ loc_8253B81C:
 	temp.u32 = REX_LOAD_U32(ctx.r11.u32 + -22848);
 	ctx.f12.f64 = double(temp.f32);
 	// fnmsubs f12,f20,f12,f13
-	ctx.f12.f64 = double(float(-std::fma(ctx.f20.f64, ctx.f12.f64, -ctx.f13.f64)));
+	ctx.f12.f64 = double(float(-REX_GUEST_FMA(ctx.f20.f64, ctx.f12.f64, -ctx.f13.f64)));
 	// fsel f12,f12,f12,f19
 	ctx.f12.f64 = ctx.f12.f64 >= 0.0 ? ctx.f12.f64 : ctx.f19.f64;
 	// fmuls f10,f12,f10
@@ -7079,7 +7079,7 @@ loc_8253B81C:
 	// fsel f12,f10,f13,f12
 	ctx.f12.f64 = ctx.f10.f64 >= 0.0 ? ctx.f13.f64 : ctx.f12.f64;
 	// fmadds f0,f12,f11,f0
-	ctx.f0.f64 = double(float(std::fma(ctx.f12.f64, ctx.f11.f64, ctx.f0.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f12.f64, ctx.f11.f64, ctx.f0.f64)));
 loc_8253B848:
 	// lfs f12,412(r31)
 	ctx.fpscr.disableFlushMode();
@@ -7092,7 +7092,7 @@ loc_8253B848:
 	// lis r28,-32254
 	ctx.r28.s64 = -2113798144;
 	// fmadds f0,f13,f0,f12
-	ctx.f0.f64 = double(float(std::fma(ctx.f13.f64, ctx.f0.f64, ctx.f12.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f13.f64, ctx.f0.f64, ctx.f12.f64)));
 	// stfs f0,412(r31)
 	temp.f32 = float(ctx.f0.f64);
 	REX_STORE_U32(ctx.r31.u32 + 412, temp.u32);
@@ -7119,7 +7119,7 @@ loc_8253B874:
 	temp.u32 = REX_LOAD_U32(ctx.r31.u32 + 412);
 	ctx.f13.f64 = double(temp.f32);
 	// fmadds f0,f13,f23,f0
-	ctx.f0.f64 = double(float(std::fma(ctx.f13.f64, ctx.f23.f64, ctx.f0.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f13.f64, ctx.f23.f64, ctx.f0.f64)));
 native_mouse = gta4::input::TakeMouseRotation(base, native_control, ctx.r31.u32, gta4::input::LoadFloat(base, ctx.r31.u32 + 96), true);
 native_mouse.pitch = gta4::input::ConstrainMousePitch(ctx.f0.f64, native_mouse.pitch, native_pitch_lower, native_pitch_upper);
 ctx.f0.f64 += native_mouse.pitch;
@@ -7399,7 +7399,7 @@ loc_8253BA1C:
 	// mr r3,r31
 	ctx.r3.u64 = ctx.r31.u64;
 	// fmadds f0,f13,f0,f12
-	ctx.f0.f64 = double(float(std::fma(ctx.f13.f64, ctx.f0.f64, ctx.f12.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f13.f64, ctx.f0.f64, ctx.f12.f64)));
 	// stfs f0,408(r31)
 	temp.f32 = float(ctx.f0.f64);
 	REX_STORE_U32(ctx.r31.u32 + 408, temp.u32);
@@ -7436,7 +7436,7 @@ loc_8253BA64:
 	temp.u32 = REX_LOAD_U32(ctx.r31.u32 + 408);
 	ctx.f13.f64 = double(temp.f32);
 	// fmadds f1,f23,f13,f0
-	ctx.f1.f64 = double(float(std::fma(ctx.f23.f64, ctx.f13.f64, ctx.f0.f64)));
+	ctx.f1.f64 = double(float(REX_GUEST_FMA(ctx.f23.f64, ctx.f13.f64, ctx.f0.f64)));
 ctx.f1.f64 += native_mouse.yaw;
 	// stfs f1,404(r31)
 	temp.f32 = float(ctx.f1.f64);
@@ -8119,7 +8119,7 @@ loc_82538AF8:
 	temp.u32 = REX_LOAD_U32(ctx.r1.u32 + 116);
 	ctx.f13.f64 = double(temp.f32);
 	// fmsubs f0,f12,f0,f13
-	ctx.f0.f64 = double(float(std::fma(ctx.f12.f64, ctx.f0.f64, -ctx.f13.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f12.f64, ctx.f0.f64, -ctx.f13.f64)));
 	// stfs f0,84(r1)
 	temp.f32 = float(ctx.f0.f64);
 	REX_STORE_U32(ctx.r1.u32 + 84, temp.u32);
@@ -8488,7 +8488,7 @@ loc_82538E00:
 	temp.u32 = REX_LOAD_U32(ctx.r23.u32 + 3400);
 	ctx.f13.f64 = double(temp.f32);
 	// fmadds f1,f27,f27,f0
-	ctx.f1.f64 = double(float(std::fma(ctx.f27.f64, ctx.f27.f64, ctx.f0.f64)));
+	ctx.f1.f64 = double(float(REX_GUEST_FMA(ctx.f27.f64, ctx.f27.f64, ctx.f0.f64)));
 	// fcmpu cr6,f1,f26
 	ctx.cr6.compare(ctx.f1.f64, ctx.f26.f64);
 	// ble cr6,0x82538e24
@@ -8547,7 +8547,7 @@ loc_82538E24:
 	temp.u32 = REX_LOAD_U32(ctx.r29.u32 + 0);
 	ctx.f11.f64 = double(temp.f32);
 	// fmadds f0,f0,f12,f11
-	ctx.f0.f64 = double(float(std::fma(ctx.f0.f64, ctx.f12.f64, ctx.f11.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f0.f64, ctx.f12.f64, ctx.f11.f64)));
 	// stfs f0,0(r29)
 	temp.f32 = float(ctx.f0.f64);
 	REX_STORE_U32(ctx.r29.u32 + 0, temp.u32);
@@ -8697,12 +8697,12 @@ loc_82538F1C:
 	// fmuls f7,f12,f29
 	ctx.f7.f64 = double(float(ctx.f12.f64 * ctx.f29.f64));
 	// fmadds f12,f12,f28,f10
-	ctx.f12.f64 = double(float(std::fma(ctx.f12.f64, ctx.f28.f64, ctx.f10.f64)));
+	ctx.f12.f64 = double(float(REX_GUEST_FMA(ctx.f12.f64, ctx.f28.f64, ctx.f10.f64)));
 	// stfs f12,412(r31)
 	temp.f32 = float(ctx.f12.f64);
 	REX_STORE_U32(ctx.r31.u32 + 412, temp.u32);
 	// fmadds f0,f11,f0,f7
-	ctx.f0.f64 = double(float(std::fma(ctx.f11.f64, ctx.f0.f64, ctx.f7.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f11.f64, ctx.f0.f64, ctx.f7.f64)));
 	// stfs f0,408(r31)
 	temp.f32 = float(ctx.f0.f64);
 	REX_STORE_U32(ctx.r31.u32 + 408, temp.u32);
@@ -8715,7 +8715,7 @@ native_mouse = gta4::input::TakeMouseRotation(base, native_control, ctx.r31.u32,
 	// fmuls f12,f11,f12
 	ctx.f12.f64 = double(float(ctx.f11.f64 * ctx.f12.f64));
 	// fmadds f12,f12,f13,f9
-	ctx.f12.f64 = double(float(std::fma(ctx.f12.f64, ctx.f13.f64, ctx.f9.f64)));
+	ctx.f12.f64 = double(float(REX_GUEST_FMA(ctx.f12.f64, ctx.f13.f64, ctx.f9.f64)));
 ctx.f12.f64 += native_mouse.pitch;
 	// stfs f12,432(r31)
 	temp.f32 = float(ctx.f12.f64);
@@ -8726,7 +8726,7 @@ ctx.f12.f64 += native_mouse.pitch;
 	// fmuls f0,f0,f12
 	ctx.f0.f64 = double(float(ctx.f0.f64 * ctx.f12.f64));
 	// fmadds f1,f0,f13,f8
-	ctx.f1.f64 = double(float(std::fma(ctx.f0.f64, ctx.f13.f64, ctx.f8.f64)));
+	ctx.f1.f64 = double(float(REX_GUEST_FMA(ctx.f0.f64, ctx.f13.f64, ctx.f8.f64)));
 native_mouse.yaw = gta4::input::ConstrainMousePitch(ctx.f1.f64, native_mouse.yaw, gta4::input::LoadFloat(base, 0x82024A08), gta4::input::LoadFloat(base, 0x82024A04));
 ctx.f1.f64 += native_mouse.yaw;
 	// stfs f1,436(r31)
@@ -8786,9 +8786,9 @@ if (native_mouse.moving() || gta4::input::MouseHoldingAim(base, native_control))
 	temp.u32 = REX_LOAD_U32(ctx.r3.u32 + 8);
 	ctx.f12.f64 = double(temp.f32);
 	// fmadds f0,f0,f0,f13
-	ctx.f0.f64 = double(float(std::fma(ctx.f0.f64, ctx.f0.f64, ctx.f13.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f0.f64, ctx.f0.f64, ctx.f13.f64)));
 	// fmadds f0,f12,f12,f0
-	ctx.f0.f64 = double(float(std::fma(ctx.f12.f64, ctx.f12.f64, ctx.f0.f64)));
+	ctx.f0.f64 = double(float(REX_GUEST_FMA(ctx.f12.f64, ctx.f12.f64, ctx.f0.f64)));
 	// fsqrts f13,f0
 	ctx.f13.f64 = double(float(sqrt(ctx.f0.f64)));
 	// lfs f0,-22848(r29)

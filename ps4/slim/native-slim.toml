@@ -1,4 +1,4 @@
-# native-slim.toml - settings for the 'GTA IV (Slim tests 2-17)' install on a base PS4 / PS4 Slim.
+# native-slim.toml - settings for the 'GTA IV (Slim tests 2-18)' install on a base PS4 / PS4 Slim.
 # Read only by the Slim test build; the official install keeps using native.toml.
 # Changes vs. the official native.toml (all aim at fewer draws per frame, the measured CPU limit):
 #   draw distance 0.5 -> 0.35, traffic/parked/ped/scenario densities 0.5 -> 0.35,
@@ -78,12 +78,30 @@ ps4_slow_recorder_ms = 300
 ps4_malloc_lock_spin_only = false
 # Slim test 16: the global lock spins (the PS5 way): ~30% less audio silence.
 ps4_global_lock_spin = true
-# Slim test 17: A/B per game start. Odd starts = variant A, even starts =
-# variant B (lock and malloc waiters yield instead of a ~1 ms PS4 nap).
-# The count is kept in /data/LibertyRecomp/ps4_ab_count.txt.
-# Set ps4_ab_test = false to use ps4_short_waits directly.
+# Slim test 17's short waits made no difference: off.
+ps4_short_waits = false
+# Slim test 18: A/B per game start. Odd starts (1, 3, 5...) = variant A: test 18's
+# rewrites on. Even starts = variant B: all of them off (the test 17 behaviour).
+# The count is kept in /data/LibertyRecomp/ps4_ab_count18.txt (delete it to start at 1).
+# Set ps4_ab_test = false to keep the rewrites on every start.
 ps4_ab_test = true
-ps4_short_waits = true
+# Test 18's rewrites, each on its own (false = the old code, in both variants):
+# the game's qsort natively (same algorithm, same order; ~16% of the main thread)
+ps4_native_qsort = true
+# the game's data decryption (AES) on the CPU's AES unit (~7% of the main thread)
+ps4_native_aes = true
+# scanf's text-to-number conversion natively (~6% of the main thread)
+ps4_native_atof = true
+# the game's object pool search natively (~4% of the main thread)
+ps4_native_pool_find = true
+# the render chain (game render thread, worker, recorder) on cores 0-3: one module, one L2
+ps4_renderer_one_module = true
+# (Also in variant A, no switch of its own: the hand-derived game functions - car and
+# mouse camera, draw distance scan, streaming - multiply then add instead of libm's
+# software fma, ~20% of the job threads.) In both variants: one block of game code
+# checks its guarded page inline instead of through a function call on every read.
+# The first sorts, decryptions, conversions and searches run both ways and are
+# compared; on any difference that rewrite turns itself off and says so in the log.
 # Every 10 s: what the main and render threads waited on, and who signalled it.
 ps4_wait_trace = true
 # test 10: per slow frame, where every thread spent it (measuring only)

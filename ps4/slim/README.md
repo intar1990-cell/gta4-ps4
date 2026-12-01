@@ -171,3 +171,14 @@ Logs 017-020 (test 16): three A rides 13.4 / 14.1 / 14.9 FPS (the spread of one 
 - `ps4_global_lock_spin = true` by default now.
 - `ps4_ab_test = true`: variant A or B per game start (odd / even; count in `/data/LibertyRecomp/ps4_ab_count.txt`); B = `ps4_short_waits`: lock and malloc waiters yield instead of napping.
 - Wait trace: whether the thread that signalled the main thread was asleep when the wait began, and how soon after waking it signalled; `ps4 sleeps per thread` every 10 s; each guest thread's context words (the real routine behind 82849940).
+
+## Slim test 18
+
+Logs 021-025 (test 17): A 14.1 / 14.6 / 15.6 FPS, B 14.7: short waits make no difference (off again). No wait-trace line found the signalling thread asleep when the main thread began waiting: no polling. The recorder's split tracks the draw count (~30 us per draw: ~24 ms at 550 draws, ~75 ms at 2500, where it is the limit); the GPU never waits. The 20 FPS limit holds the game's present thread 5-24% of the time in middling scenes. Function profiles of the main thread: the CRT's qsort (sub_82A01A20) with comparator sub_821C6C60 ~16%, the RPF AES decryption (sub_8286AF60, 16 passes per block) ~7%, scanf's string-to-float (__strgtold12 via _atoflt) ~6%, a pool slot search (sub_82146690) ~4%. Job threads: libm's software `fma` (+`scalbn`) ~6%, called from the hand-derived guest functions (`*_guest.inc`: draw distance scan sub_821D6260 14%, camera), which used `std::fma` while the generated code multiplies then adds on the PS4.
+
+All in variant A of `ps4_ab_test` (odd game starts, count in `/data/LibertyRecomp/ps4_ab_count18.txt`), each with its own cvar; B = test 17's code:
+
+- `gta4_ps4_crt.cpp`: native qsort (the CRT algorithm step for step), AES-256 decryption with AES-NI from the game's expanded round keys, `_atoflt`/`_atodbl` for plain decimals (strtof/strtod; anything else, overflow or denormal goes to the game's code), the pool search. Each verifies its first calls against the game's own result (qsort 200, AES 256 buffers, atof 2000, pool 5000) and turns itself off for good on any difference (logged).
+- `gta4_guest_fma.h`: `REX_GUEST_FMA` in the `*_guest.inc` files: multiply then add on the PS4 (variant B: `std::fma`).
+- `ps4_renderer_one_module`: the render chain on cores 0-3 (one Jaguar module, one L2).
+- Both variants: `gta4_recomp.40.cpp`'s guarded loads check the page inline (same result, no call per read).

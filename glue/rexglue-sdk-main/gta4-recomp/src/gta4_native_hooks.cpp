@@ -1,3 +1,4 @@
+#include "gta4_guest_fma.h"
 #include <algorithm>
 #include <array>
 #include <atomic>
