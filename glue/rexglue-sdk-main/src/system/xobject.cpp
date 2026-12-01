@@ -9,8 +9,13 @@
  * @modified    Tom Clay, 2026 - Adapted for ReXGlue runtime
  */
 
+#include <algorithm>
 #include <cstdio>
+#include <mutex>
 #include <vector>
+
+#include <rex/cvar.h>
+#include <rex/thread/mutex.h>
 
 #if REX_PLATFORM_PS4
 #include <orbis/libkernel.h>
@@ -100,6 +105,11 @@ struct Ps5WaitScope {
   }
 };
 #elif REX_PLATFORM_PS4
+}  // namespace
+REXCVAR_DEFINE_BOOL(ps4_wait_trace, false, "PS4",
+                    "Every 10 s: what the game's render and main threads waited on, and which "
+                    "thread (profiler tid) and game code signalled it");
+namespace {
 // [ps4 port] Where the game's render thread and main thread wait, and for how
 // long, by the guest code that waits (its LR) and the object's type: summed
 // here, reported every 10 s (Ps4ReportGuestWaits, from the profiler thread).
@@ -136,11 +146,63 @@ void NotePs4Wait(uint32_t role, uint64_t key, uint64_t us) {
   g_ps4_wait_dropped.fetch_add(1, std::memory_order_relaxed);
 }
 
+// [ps4 slim 16] The wait trace: for the render and main threads' waits, by
+// where they wait (LR), on which object, and who signalled it last (host tid
+// and guest LR; XObject::Ps4NoteSignal). Log 016: the main thread waited
+// ~60% of the time at 82A1A488 (a semaphore) while the game's workers idled;
+// this names the thread it waited for.
+struct Ps4TraceEntry {
+  uint32_t role = 0, wait_lr = 0, handle = 0, type = 0;
+  uint64_t who = 0;  // tid << 32 | signaller LR (0: never signalled)
+  uint64_t us = 0, wake_us = 0;
+  uint32_t count = 0, during = 0;
+  bool used = false;
+};
+constexpr uint32_t kPs4TraceEntries = 256;
+Ps4TraceEntry g_ps4_trace[kPs4TraceEntries];
+std::mutex g_ps4_trace_mutex;
+std::atomic<uint64_t> g_ps4_trace_dropped{0};
+
+void NotePs4Trace(uint32_t role, uint32_t wait_lr, rex::system::XObject* object, int64_t begin_ns,
+                  int64_t end_ns) {
+  const uint64_t who = object->ps4_signal_who_.load(std::memory_order_relaxed);
+  const int64_t signal_ns = object->ps4_signal_ns_.load(std::memory_order_relaxed);
+  const uint32_t handle = object->handle();
+  const uint64_t h = (uint64_t(role) * 0x9E3779B97F4A7C15ull) ^ (uint64_t(wait_lr) * 0xC2B2AE3D27D4EB4Full) ^
+                     (uint64_t(handle) * 0x165667B19E3779F9ull) ^ (who * 0x27D4EB2F165667C5ull);
+  std::lock_guard<std::mutex> lock(g_ps4_trace_mutex);
+  uint32_t i = uint32_t(h >> 56);
+  for (uint32_t probe = 0; probe < kPs4TraceEntries; ++probe, i = (i + 1) % kPs4TraceEntries) {
+    Ps4TraceEntry& e = g_ps4_trace[i];
+    if (!e.used) {
+      e.used = true;
+      e.role = role;
+      e.wait_lr = wait_lr;
+      e.handle = handle;
+      e.type = uint32_t(object->type());
+      e.who = who;
+    } else if (e.role != role || e.wait_lr != wait_lr || e.handle != handle || e.who != who) {
+      continue;
+    }
+    e.us += uint64_t(end_ns - begin_ns) / 1000;
+    ++e.count;
+    if (signal_ns >= begin_ns && signal_ns <= end_ns) {
+      ++e.during;
+      e.wake_us += uint64_t(end_ns - signal_ns) / 1000;
+    }
+    return;
+  }
+  g_ps4_trace_dropped.fetch_add(1, std::memory_order_relaxed);
+}
+
 struct Ps5WaitScope {
   int role = -1;
   uint64_t key = 0;
   int64_t begin_ns = 0;
+  uint32_t lr = 0;
+  rex::system::XObject* object = nullptr;
   Ps5WaitScope(rex::system::XObject* first, uint32_t, uint64_t*) {
+    object = first;
     const uintptr_t self = reinterpret_cast<uintptr_t>(pthread_self());
     if (self == rex::frame_stats::g_title_thread.load(std::memory_order_relaxed)) {
       role = 0;
@@ -151,7 +213,6 @@ struct Ps5WaitScope {
     } else if (self == rex::frame_stats::g_audio_mix_thread.load(std::memory_order_relaxed)) {
       role = 3;
     }
-    uint32_t lr = 0;
     auto* thread = rex::system::XThread::GetCurrentThread();
     if (thread && thread->thread_state() && thread->thread_state()->context())
       lr = uint32_t(thread->thread_state()->context()->lr);
@@ -167,7 +228,11 @@ struct Ps5WaitScope {
   }
   ~Ps5WaitScope() {
     if (role < 0) return;
-    NotePs4Wait(uint32_t(role), key, uint64_t(rex::frame_stats::NowNs() - begin_ns) / 1000);
+    const int64_t end_ns = rex::frame_stats::NowNs();
+    NotePs4Wait(uint32_t(role), key, uint64_t(end_ns - begin_ns) / 1000);
+    if (role <= 1 && object && REXCVAR_GET(ps4_wait_trace)) {
+      NotePs4Trace(uint32_t(role), lr, object, begin_ns, end_ns);
+    }
   }
 };
 #else
@@ -241,11 +306,70 @@ void Ps4ReportGuestWaits(double seconds) {
                 "(ms, count):{}",
                 kRoles[role], total_us / 1000.0, seconds, text);
   }
+  {
+    // The global critical region's lock: how often it was contended.
+    auto& m = rex::thread::global_critical_region::mutex();
+    static uint64_t last_count[2] = {}, last_us[2] = {};
+    std::string text;
+    for (int i = 0; i < 2; ++i) {
+      const uint64_t c = m.contended[i].load(std::memory_order_relaxed);
+      const uint64_t u = m.contended_us[i].load(std::memory_order_relaxed);
+      if (c != last_count[i]) {
+        text += fmt::format(" {}: {} times, {:.1f} ms waited;", i ? "spin" : "pthread mutex",
+                            c - last_count[i], (u - last_us[i]) / 1000.0);
+      }
+      last_count[i] = c;
+      last_us[i] = u;
+    }
+    REXLOG_WARN("ps4 global lock ({} now): contended{}", m.mode.load() ? "spin" : "pthread mutex",
+                text.empty() ? std::string(" never") : text);
+  }
+  if (REXCVAR_GET(ps4_wait_trace)) {
+    std::vector<Ps4TraceEntry> entries;
+    {
+      std::lock_guard<std::mutex> lock(g_ps4_trace_mutex);
+      for (Ps4TraceEntry& e : g_ps4_trace) {
+        if (e.used && e.us) entries.push_back(e);
+        e = Ps4TraceEntry{};
+      }
+    }
+    std::sort(entries.begin(), entries.end(),
+              [](const Ps4TraceEntry& a, const Ps4TraceEntry& b) { return a.us > b.us; });
+    for (uint32_t role = 0; role < 2; ++role) {
+      int shown = 0;
+      for (const Ps4TraceEntry& e : entries) {
+        if (e.role != role || e.us < 20000 || shown >= 6) continue;
+        ++shown;
+        REXLOG_WARN(
+            "ps4 wait-trace: {} at {:08X} on {} {:08X}: {:.0f} ms/{} waits; last signalled by "
+            "tid {} from {:08X}; signalled during the wait {}x, woke {:.2f} ms after the signal "
+            "on average",
+            kRoles[role], e.wait_lr, rex::ps5diag::ObjectTypeName(e.type), e.handle,
+            e.us / 1000.0, e.count, uint32_t(e.who >> 32), uint32_t(e.who), e.during,
+            e.during ? e.wake_us / 1000.0 / e.during : 0.0);
+      }
+    }
+    const uint64_t dropped = g_ps4_trace_dropped.exchange(0, std::memory_order_relaxed);
+    if (dropped) REXLOG_WARN("ps4 wait-trace: {} waits not counted (table full)", dropped);
+  }
 }
 }  // namespace rex::system
 #endif
 
 namespace rex::system {
+
+void XObject::Ps4NoteSignal() {
+#if REX_PLATFORM_PS4
+  if (!REXCVAR_GET(ps4_wait_trace)) return;
+  uint32_t lr = 0;
+  auto* thread = XThread::GetCurrentThread();
+  if (thread && thread->thread_state() && thread->thread_state()->context())
+    lr = uint32_t(thread->thread_state()->context()->lr);
+  ps4_signal_who_.store((uint64_t(rex::thread::current_thread_system_id()) << 32) | lr,
+                        std::memory_order_relaxed);
+  ps4_signal_ns_.store(rex::frame_stats::NowNs(), std::memory_order_relaxed);
+#endif
+}
 
 XObject::XObject(Type type) : kernel_state_(nullptr), pointer_ref_count_(1), type_(type) {
   handles_.reserve(10);

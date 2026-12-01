@@ -21,6 +21,7 @@
 #include <rex/diagnostics/gpu_flight_recorder.h>
 #include <rex/diagnostics/policy.h>
 #include <rex/logging.h>
+#include <rex/thread/mutex.h>
 #include <rex/platform.h>
 #if REX_PLATFORM_PS4
 #include <cstdarg>
@@ -686,6 +687,12 @@ REXCVAR_DEFINE_BOOL(ps4_slow_frame_report, false, "PS4",
 REXCVAR_DEFINE_INT32(ps4_freeze_snapshot_ms, 150, "PS4",
                      "ps4_freeze_snapshots: how long without a frame before the first snapshot (ms)")
     .range(100, 5000);
+REXCVAR_DEFINE_BOOL(ps4_ab_test, false, "PS4",
+                    "Slim test 16: each L3 + R3 benchmark alternates variant A (odd: the test's "
+                    "changes off) and B (even: on), so one session compares both on one route");
+REXCVAR_DEFINE_BOOL(ps4_global_lock_spin, false, "PS4",
+                    "The global critical region's lock spins, yields, naps (the PS5 way) instead "
+                    "of libkernel's pthread mutex (with ps4_ab_test: variant B only)");
 REXCVAR_DEFINE_BOOL(ps4_freeze_snapshots, false, "PS4",
                     "When no frame came for 150 ms, log every thread's stack (twice per freeze "
                     "at most, at most every 10 s)");
@@ -744,6 +751,17 @@ static void Ps4Profiler() {
       static int64_t max_gap_ns = 0;
       static double worst_second_fps = 1e9;
       static uint64_t start_gaps = 0, start_silent = 0;
+      // [ps4 slim 16] A/B: variant B = this test's changes on.
+      static bool variant_b = false;
+      {
+        const bool want = REXCVAR_GET(ps4_ab_test) ? variant_b : REXCVAR_GET(ps4_global_lock_spin);
+        static int applied = -1;
+        if (applied != int(want)) {
+          applied = int(want);
+          rex::thread::SetPs4GlobalLockMode(want ? 1 : 0);
+          REXLOG_WARN("ps4 global lock: {}", want ? "spin (PS5 way)" : "pthread mutex");
+        }
+      }
       const uint32_t toggles = rex::ps5diag::g_benchmark_toggles.load(std::memory_order_acquire);
       const uint64_t frames = rex::frame_stats::g_presents.load(std::memory_order_acquire);
       const int64_t now_ns = rex::frame_stats::NowNs();
@@ -752,6 +770,10 @@ static void Ps4Profiler() {
         if (!running) {
           running = true;
           ++number;
+          if (REXCVAR_GET(ps4_ab_test)) {
+            variant_b = (number % 2) == 0;
+            rex::thread::SetPs4GlobalLockMode(variant_b ? 1 : 0);
+          }
           start_frames = last_frames = second_frames = frames;
           start_ns = last_change_ns = second_start_ns = now_ns;
           over100 = over300 = 0;
@@ -759,7 +781,10 @@ static void Ps4Profiler() {
           worst_second_fps = 1e9;
           start_gaps = rex::ps5diag::g_audio_gaps_total.load(std::memory_order_relaxed);
           start_silent = rex::ps5diag::g_audio_silent_frames_total.load(std::memory_order_relaxed);
-          REXLOG_WARN("ps4 benchmark {}: started at frame {}", number, frames);
+          REXLOG_WARN("ps4 benchmark {}: started at frame {}; variant {} (global lock: {})", number,
+                      frames,
+                      REXCVAR_GET(ps4_ab_test) ? (variant_b ? "B" : "A") : "-",
+                      rex::thread::global_critical_region::mutex().mode.load() ? "spin" : "pthread mutex");
         } else {
           running = false;
           const double seconds = double(now_ns - start_ns) / 1e9;
@@ -769,10 +794,10 @@ static void Ps4Profiler() {
           const uint64_t silent =
               rex::ps5diag::g_audio_silent_frames_total.load(std::memory_order_relaxed) - start_silent;
           REXLOG_WARN(
-              "ps4 benchmark {}: {:.0f} s, {} frames, {:.1f} FPS average, worst second {:.0f} FPS; "
+              "ps4 benchmark {}{}: {:.0f} s, {} frames, {:.1f} FPS average, worst second {:.0f} FPS; "
               "hitches {} over 100 ms ({:.1f} per minute), {} over 300 ms, longest {:.0f} ms; "
               "audio {} gaps, {:.1f} s of silence",
-              number, seconds, frames - start_frames, fps,
+              number, REXCVAR_GET(ps4_ab_test) ? (variant_b ? " (variant B)" : " (variant A)") : "", seconds, frames - start_frames, fps,
               worst_second_fps > 1e8 ? fps : worst_second_fps, over100,
               seconds > 0 ? over100 * 60.0 / seconds : 0.0, over300, max_gap_ns / 1e6, gaps,
               double(silent) * 256.0 / 48000.0);

@@ -233,6 +233,15 @@ class XObject {
   // Host objects are persisted through resets/etc.
   bool host_object_ = false;
 
+ public:
+  // [ps4 slim 16] Who last signalled this object (event set/pulse, semaphore
+  // release): the host thread id (as the profiler's "tid") << 32 | the
+  // guest code that did it (its LR), and when (frame_stats::NowNs). Only
+  // written with ps4_wait_trace on; read by the wait trace (xobject.cpp).
+  std::atomic<uint64_t> ps4_signal_who_{0};
+  std::atomic<int64_t> ps4_signal_ns_{0};
+  void Ps4NoteSignal();
+
  private:
   std::atomic<int32_t> pointer_ref_count_;
 

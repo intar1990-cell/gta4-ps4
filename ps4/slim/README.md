@@ -155,3 +155,11 @@ Log 015 (test 14) read in full. The 0.65 s freeze at 12:52:08 and the 0.53 s one
 Cause: in this libc, `__wait` (what musl's malloc locks call while the lock is taken) is a bare `ret`, so every waiter spins on `xchg` without giving up its core. With more busy threads than cores, the lock holder may not get to run while the spinners hold the cores. `__bin_chunk` also calls `__madvise` with its bin lock held.
 
 Fix: `--wrap=__wait`; `__wrap___wait` (memory_ps4.cpp) spins 2000 pauses, yields 16 times, then sleeps 100 µs per try. `ps4_malloc_lock_spin_only = true` restores the old spin.
+
+## Slim test 16
+
+Log 016 (test 15) read in full: no freeze of 500 ms or more in the whole session; benchmark 13.8 FPS, 112 hitches a minute (none over 300 ms), 8.4 s of silence. The game's main thread waited ~60% of the time (at 82A1A488, a semaphore, and 82A1300C, an event) while the game's workers idled; the audio-mix thread was ~98% busy, ~10% of it in `recursive_mutex_lock`; the main thread's one 308 ms stall sat in it too. On the PS4 the global critical region's lock is `std::recursive_mutex` (libkernel's pthread mutex); the PS5 port had replaced it with a spin lock ("the whole game ran slow").
+
+- `ps4_ab_test = true`: each L3 + R3 benchmark alternates variant A (odd, as test 15) and B (even: this test's changes), so one session compares both on one route; the lines say which variant.
+- Variant B: `ps4_global_lock_spin` - the global lock as on the PS5: compare-exchange; contended: 2000 pauses, 200 yields, then 50 µs naps. Switchable while the game runs (the switch holds the lock while it flips). Every 10 s a `ps4 global lock` line counts the contended acquisitions and their wait, per mode.
+- `ps4_wait_trace = true`: every 10 s, `ps4 wait-trace` lines for the main and render threads: where they waited, on which object, which thread (profiler tid) and game code last signalled it, and how soon they woke after the signal.

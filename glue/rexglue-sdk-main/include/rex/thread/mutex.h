@@ -17,7 +17,7 @@
 #include <immintrin.h>
 #endif
 
-#if defined(__PROSPERO__)
+#if defined(__PROSPERO__) || defined(__ORBIS__)
 #include <pthread.h>
 
 #include <atomic>
@@ -85,6 +85,46 @@ class global_recursive_mutex {
   uint32_t depth_ = 0;
 };
 using global_mutex = global_recursive_mutex;
+#elif defined(__ORBIS__)
+// [ps4 port] Slim test 16: the global critical region's lock, two ways,
+// switchable while the game runs (the A/B benchmark):
+//   mode 0: std::recursive_mutex underneath (as before: libkernel's pthread
+//           mutex, whose blocked waiters sleep in the kernel and wake late),
+//   mode 1: the PS5's way - a compare-exchange, contended: spin, yield, nap.
+// Log 016: the audio-mix thread spent ~10% of its time in
+// recursive_mutex_lock, and the main thread's 308 ms stall sat in it.
+// Recursion is counted here (owner + depth), so the lock underneath is only
+// taken once per thread. A switch (SetPs4GlobalLockMode) holds the lock while
+// it flips the mode, and a thread that gets the old lock after a flip lets
+// it go and takes the new one: never two holders.
+class ps4_global_mutex {
+ public:
+  void lock();
+  bool try_lock();
+  void unlock();
+  bool owned_by_current_thread() const { return owner_.load(std::memory_order_relaxed) == Self(); }
+  static uintptr_t Self() { return reinterpret_cast<uintptr_t>(pthread_self()); }
+
+  // Per-mode contention, for the 10 s report: times the fast path failed,
+  // and the microseconds spent getting the lock then.
+  std::atomic<uint64_t> contended[2] = {};
+  std::atomic<uint64_t> contended_us[2] = {};
+  std::atomic<int> mode{0};
+
+ private:
+  bool InnerTry(int m);
+  void InnerLock(int m);
+  void InnerUnlock(int m);
+
+  std::recursive_mutex std_mutex_;
+  std::atomic<uint32_t> spin_word_{0};
+  std::atomic<uintptr_t> owner_{0};
+  uint32_t depth_ = 0;
+  int held_mode_ = 0;
+};
+using global_mutex = ps4_global_mutex;
+// 0: std::recursive_mutex, 1: spin (PS5 way). Logs nothing.
+void SetPs4GlobalLockMode(int mode);
 #else
 using global_mutex = std::recursive_mutex;
 #endif
