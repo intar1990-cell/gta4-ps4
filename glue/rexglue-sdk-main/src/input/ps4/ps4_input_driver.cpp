@@ -22,6 +22,7 @@
 #include <rex/input/input.h>
 #include <rex/logging.h>
 #include <chrono>
+#include <vector>
 
 namespace rex::ps5diag {
 // [ps4 slim] Holding L3 + R3 for a second starts or stops a benchmark
@@ -285,6 +286,11 @@ X_RESULT PS4InputDriver::GetState(uint32_t user_index, X_INPUT_STATE* out_state)
     static int64_t held_since_ms = 0;
     static bool toggled_this_hold = false;
     static bool measuring = false;
+    struct VibrationStep {
+      int64_t at_ms;
+      bool on;
+    };
+    static std::vector<VibrationStep> vibration_steps;
     const uint32_t combo = ORBIS_PAD_BUTTON_L3 | ORBIS_PAD_BUTTON_R3;
     const int64_t now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
                                std::chrono::steady_clock::now().time_since_epoch())
@@ -295,16 +301,34 @@ X_RESULT PS4InputDriver::GetState(uint32_t user_index, X_INPUT_STATE* out_state)
         toggled_this_hold = true;
         measuring = !measuring;
         rex::ps5diag::g_benchmark_toggles.fetch_add(1, std::memory_order_acq_rel);
+        int32_t light_rc = 0;
         if (measuring) {
           OrbisPadColor green{0, 255, 0, 255};
-          scePadSetLightBar(handle, &green);
+          light_rc = scePadSetLightBar(handle, &green);
         } else {
-          scePadResetLightBar(handle);
+          light_rc = scePadResetLightBar(handle);
         }
+        // Rumble you can feel: one pulse at the start, two at the stop.
+        vibration_steps.clear();
+        vibration_steps.push_back({now_ms, true});
+        vibration_steps.push_back({now_ms + 250, false});
+        if (!measuring) {
+          vibration_steps.push_back({now_ms + 450, true});
+          vibration_steps.push_back({now_ms + 700, false});
+        }
+        REXLOG_WARN("ps4 benchmark: {} by L3 + R3 (light bar result {:#x})",
+                    measuring ? "start" : "stop", uint32_t(light_rc));
       }
     } else {
       held_since_ms = 0;
       toggled_this_hold = false;
+    }
+    while (!vibration_steps.empty() && vibration_steps.front().at_ms <= now_ms) {
+      OrbisPadVibeParam vibe{};
+      vibe.lgMotor = vibration_steps.front().on ? 200 : 0;
+      vibe.smMotor = vibration_steps.front().on ? 200 : 0;
+      scePadSetVibration(handle, &vibe);
+      vibration_steps.erase(vibration_steps.begin());
     }
   }
   if ((g_ps4_pad_trace_polls.fetch_add(1, std::memory_order_relaxed) % 120) == 0) {

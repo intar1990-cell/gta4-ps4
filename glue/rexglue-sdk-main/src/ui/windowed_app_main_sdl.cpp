@@ -683,6 +683,9 @@ REXCVAR_DEFINE_BOOL(ps4_main_stack_on_freeze, false, "PS4",
 REXCVAR_DEFINE_BOOL(ps4_slow_frame_report, false, "PS4",
                     "Per slow frame (150 ms or more between presents): where every thread was "
                     "during it, from the CPU sampler (ps4_cpu_sampler); 80 at most, 2 s apart");
+REXCVAR_DEFINE_INT32(ps4_freeze_snapshot_ms, 150, "PS4",
+                     "ps4_freeze_snapshots: how long without a frame before the first snapshot (ms)")
+    .range(100, 5000);
 REXCVAR_DEFINE_BOOL(ps4_freeze_snapshots, false, "PS4",
                     "When no frame came for 150 ms, log every thread's stack (twice per freeze "
                     "at most, at most every 10 s)");
@@ -776,6 +779,19 @@ static void Ps4Profiler() {
         }
       }
       if (running) {
+        // An interim line every 30 s, so a stop that never comes loses nothing.
+        static int64_t last_interim_ns = 0;
+        if (now_ns - std::max(start_ns, last_interim_ns) >= 30000000000ll) {
+          last_interim_ns = now_ns;
+          const double seconds = double(now_ns - start_ns) / 1e9;
+          REXLOG_WARN(
+              "ps4 benchmark {} (so far): {:.0f} s, {:.1f} FPS average, worst second {:.0f} FPS; "
+              "hitches {} over 100 ms, {} over 300 ms, longest {:.0f} ms; audio {:.1f} s of silence",
+              number, seconds, double(frames - start_frames) / seconds,
+              worst_second_fps > 1e8 ? 0.0 : worst_second_fps, over100, over300, max_gap_ns / 1e6,
+              double(rex::ps5diag::g_audio_silent_frames_total.load(std::memory_order_relaxed) -
+                     start_silent) * 256.0 / 48000.0);
+        }
         if (frames != last_frames) {
           const int64_t gap = now_ns - last_change_ns;
           if (frames - last_frames == 1) {
@@ -827,7 +843,8 @@ static void Ps4Profiler() {
       const int64_t gap_ms = last_ns ? (now_ns - last_ns) / 1000000 : 0;
       if (frames != frozen_frame) snapshots_this_freeze = 0;
       // first at 150 ms, a second one if it still lasts at 450 ms
-      const int64_t due_ms = snapshots_this_freeze == 0 ? 150 : 450;
+      const int64_t first_ms = REXCVAR_GET(ps4_freeze_snapshot_ms);
+      const int64_t due_ms = snapshots_this_freeze == 0 ? first_ms : first_ms + 300;
       if (frames > 900 && gap_ms >= due_ms && snapshots_this_freeze < 2 && freezes_logged < 24 &&
           (snapshots_this_freeze == 1 || now_ns - last_snapshot_ns > 10000000000ll)) {
         if (snapshots_this_freeze == 0) ++freezes_logged;

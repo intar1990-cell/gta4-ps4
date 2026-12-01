@@ -130,3 +130,11 @@ Log 016 (test 11, 3.4 min): read cache ~85% hits; disk up to 4.6 s per 10 s ente
 - Input driver: RefreshUsers at most once a second; GetState releases the mutex before translating and the kernel debug trace.
 - Benchmark: hold L3 + R3 one second to start (light bar green) and again to stop; "ps4 benchmark N:" summary (FPS average, worst second, hitches over 100/300 ms, longest, audio gaps/silence).
 - `gta4_draw_distance_scale = 0.45`, `ps4_capture_split = true` (existing recorder/capture split, every 5 s).
+
+## Slim test 13
+
+Measuring build after test 12's first benchmark score (18.2 FPS average, 40 hitches/min over 100 ms, longest 2.6 s).
+
+- **Benchmark feedback**: L3 + R3 (hold 1 s) now rumbles: one pulse at start, two at stop. The log records the light-bar call result. While running, an interim line `ps4 benchmark N (so far)` is written every 30 s, so a missed stop loses nothing.
+- **Freeze snapshots back on, only for long freezes**: `ps4_freeze_snapshots = true` with the new `ps4_freeze_snapshot_ms = 500` samples every thread's stack when no frame has come for 0.5 s (then again 0.3 s later), to find who holds the lock in the 2.5 s main/recorder freezes. Short hitches stay untouched.
+- **`ps4_frame_ring = false`**: skips the per-frame crash-report copy of all commands (~1% of the recorder) and the one-off frame-2380 dump. Set to true to restore crash frame dumps.

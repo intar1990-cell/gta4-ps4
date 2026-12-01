@@ -177,6 +177,9 @@ void Ps4GraphicsSetupTrace(const char* stage) {
 // draws' complete constant snapshots. Off: the paths of XCIII. (XCIV also
 // reused the render-state decode while its device bytes were unchanged: they
 // change on most draws, so it measured ~1 ms a frame slower and is gone.)
+REXCVAR_DEFINE_BOOL(ps4_frame_ring, true, "GPU",
+                    "PS4: keep a copy of the last frames' commands for crash reports (costs ~1% "
+                    "of the recorder)");
 REXCVAR_DEFINE_BOOL(ps4_capture_split, false, "GPU",
                     "PS4: log where the game's render thread spends its hand-off time (\"ps4 capture "
                     "split:\" every ~5 s; costs ~0.6 ms a frame)");
@@ -41305,7 +41308,10 @@ bool Gta4NativeGraphicsSystem::ClearGuestOutput(
         }
         CommitNativeFlightSubmission(active_frame_slot_, submission, submitted_frame);
 #if REX_PLATFORM_PS4
-        {
+        // [ps4 slim] A crash-diagnosis copy of every frame's ~7000 commands:
+        // ~1% of the recorder's time. ps4_frame_ring = false skips it (and the
+        // one-off black-screen dump at frame 2380).
+        if (REXCVAR_GET(ps4_frame_ring)) {
           ps4_frame_ring::Frame snapshot;
           snapshot.frame = submitted_frame;
           snapshot.submission = submission;
@@ -41332,7 +41338,7 @@ bool Gta4NativeGraphicsSystem::ClearGuestOutput(
           ps4_frame_ring::frames[ps4_frame_ring::next & 1] = std::move(snapshot);
           ++ps4_frame_ring::next;
         }
-        if (submitted_frame == 2380) {
+        if (submitted_frame == 2380 && REXCVAR_GET(ps4_frame_ring)) {
           gpu_flight::Dump("black-screen-frame-after-queue-submit");
         }
 #endif
