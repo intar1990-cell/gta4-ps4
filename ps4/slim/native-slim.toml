@@ -1,4 +1,4 @@
-# native-slim.toml - settings for the 'GTA IV (Slim tests 2-14)' install on a base PS4 / PS4 Slim.
+# native-slim.toml - settings for the 'GTA IV (Slim tests 2-15)' install on a base PS4 / PS4 Slim.
 # Read only by the Slim test build; the official install keeps using native.toml.
 # Changes vs. the official native.toml (all aim at fewer draws per frame, the measured CPU limit):
 #   draw distance 0.5 -> 0.35, traffic/parked/ped/scenario densities 0.5 -> 0.35,
@@ -74,6 +74,8 @@ ps4_frame_ring = false
 ps4_frame_2370_trace = false
 # test 14: a renderer frame of 300 ms or more logs where its time went (0 = off)
 ps4_slow_recorder_ms = 300
+# test 15: a thread waiting for the C allocator's lock now yields its core instead of spinning (true = old spin)
+ps4_malloc_lock_spin_only = false
 # test 10: per slow frame, where every thread spent it (measuring only)
 ps4_slow_frame_report = true
 # test 11 (freezes = loading from the hard drive): keep up to 128 MB of the game's data files in

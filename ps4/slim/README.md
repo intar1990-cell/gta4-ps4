@@ -147,3 +147,11 @@ Log 018 (test 13) freeze snapshots:
 - **1.5 s freeze (2.5 s in log 017)**: main spins on `command_capture_mutex_`, the title's render thread holds it while waiting for queue space, and the recorder spent 1.5 s in its frame outside every split bucket (the recorder split's "outside" jumped to 33 ms/frame). Where exactly is not visible from the stack scan.
 - New `ps4_slow_recorder_ms` (300 in the toml): coarse native-profiler operations (fence waits, evictions, pipeline builds, allocations, submits; not the per-draw ones) add up their time per frame with rdtsc; a recorder frame over the threshold logs `ps4 slow recorder frame N: ... op X ms (calls, longest)`.
 - Texture eviction was checked: it is already limited to 64 images / 32 MB per frame, so no change there.
+
+## Slim test 15
+
+Log 015 (test 14) read in full. The 0.65 s freeze at 12:52:08 and the 0.53 s one at 12:53:37: the recorder in musl's `__bin_chunk` (free) while the game's main thread, the game's render thread and the audio mixer all sat in `malloc`/`free` too. The 4.9 s one at frame 1088: the recorder in a library call from `radv_amdgpu_cs_finalize`, whose only callees are `radv_amdgpu_winsys_cs_pad` and `realloc`.
+
+Cause: in this libc, `__wait` (what musl's malloc locks call while the lock is taken) is a bare `ret`, so every waiter spins on `xchg` without giving up its core. With more busy threads than cores, the lock holder may not get to run while the spinners hold the cores. `__bin_chunk` also calls `__madvise` with its bin lock held.
+
+Fix: `--wrap=__wait`; `__wrap___wait` (memory_ps4.cpp) spins 2000 pauses, yields 16 times, then sleeps 100 µs per try. `ps4_malloc_lock_spin_only = true` restores the old spin.

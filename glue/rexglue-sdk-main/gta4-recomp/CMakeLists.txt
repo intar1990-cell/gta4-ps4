@@ -508,7 +508,7 @@ elseif(PS4)
         "LINKER:--wrap=_ZdlPvmSt11align_val_t,--wrap=_ZdaPvmSt11align_val_t"
         "LINKER:--wrap=_ZdlPvSt11align_val_tRKSt9nothrow_t,--wrap=_ZdaPvSt11align_val_tRKSt9nothrow_t"
         # LXXXIII: and the C allocator, whose refusals aborted the driver.
-        "LINKER:--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free"
+        "LINKER:--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free,--wrap=__wait"
         "LINKER:--wrap=aligned_alloc,--wrap=posix_memalign,--wrap=malloc_usable_size")
     rexglue_configure_target(gta4)
     if(COMMAND ps4_create_eboot)

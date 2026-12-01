@@ -40,11 +40,13 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <sched.h>
 
 #include <rex/math.h>
 #include <rex/memory/utils.h>
 #include <rex/diagnostics/policy.h>
 #include <rex/platform.h>
+#include <rex/cvar.h>
 #include <rex/string.h>
 
 #if REX_PLATFORM_PS4
@@ -1359,6 +1361,31 @@ void* __wrap__ZnamSt11align_val_tRKSt9nothrow_t(size_t size, std::align_val_t al
   if (static_cast<size_t>(alignment) <= kLargeAllocPage)
     if (void* large = LargeAllocate(size)) return large;
   return __real__ZnamSt11align_val_tRKSt9nothrow_t(size, alignment, tag);
+}
+}  // extern "C"
+
+// [ps4 slim test 15] musl's malloc locks wait through __wait, which in this
+// libc is an empty function: a waiting thread spins on the lock without ever
+// giving up its core. With more threads than cores, the one holding the lock
+// can be the one that doesn't get to run, and every thread that allocates
+// stands still with it (log 018/015: 0.5-0.65 s freezes with the renderer,
+// the game's render thread and the audio mixer all inside malloc/free). This
+// waits like a normal lock: spin briefly, then yield, then sleep.
+// ps4_malloc_lock_spin_only = true restores the plain spin.
+REXCVAR_DEFINE_BOOL(ps4_malloc_lock_spin_only, false, "PS4",
+                    "musl malloc locks: spin without yielding (the old behaviour)");
+extern "C" {
+void __wrap___wait(volatile int* address, volatile int* /*waiters*/, int value, int /*priv*/) {
+  if (REXCVAR_GET(ps4_malloc_lock_spin_only)) return;
+  for (int i = 0; i < 2000; ++i) {
+    if (*address != value) return;
+    __builtin_ia32_pause();
+  }
+  for (int i = 0; i < 16; ++i) {
+    if (*address != value) return;
+    sched_yield();
+  }
+  while (*address == value) sceKernelUsleep(100);
 }
 }  // extern "C"
 
