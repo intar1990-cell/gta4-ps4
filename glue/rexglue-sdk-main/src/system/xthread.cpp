@@ -686,6 +686,17 @@ void XThread::Execute() {
                 priority_, raised, uint32_t(result));
   }
 #endif
+#if REX_PLATFORM_PS4
+  // [ps4 slim 17] The context's first words: a title's own thread wrapper
+  // keeps the real routine there (GTA IV's 82849940 calls context[0]).
+  if (creation_params_.start_context) {
+    if (const auto* words = memory()->TranslateVirtual<const uint32_t*>(creation_params_.start_context)) {
+      REXSYS_WARN("ps4 guest thread: tid {} context words {:08X} {:08X} {:08X} {:08X}",
+                  scePthreadGetthreadid(), rex::byte_swap(words[0]), rex::byte_swap(words[1]),
+                  rex::byte_swap(words[2]), rex::byte_swap(words[3]));
+    }
+  }
+#endif
 #if REX_PLATFORM_ANDROID
   // Identifies guest threads across runs (their names are object addresses):
   // the entry point and the first words of its context, where a title's own
@@ -1270,8 +1281,14 @@ X_STATUS XThread::Delay(uint32_t processor_mode, uint32_t alertable, uint64_t in
       rex::frame_stats::g_guest_sleeps.fetch_add(1, std::memory_order_relaxed);
       rex::frame_stats::g_guest_sleep_requested_us.fetch_add(uint64_t(timeout_ms) * 1000,
                                                             std::memory_order_relaxed);
-      rex::frame_stats::g_guest_sleep_actual_us.fetch_add(
-          uint64_t(rex::frame_stats::NowNs() - sleep_begin_ns) / 1000, std::memory_order_relaxed);
+      {
+        const int64_t wake_ns = rex::frame_stats::NowNs();
+        rex::frame_stats::g_guest_sleep_actual_us.fetch_add(uint64_t(wake_ns - sleep_begin_ns) / 1000,
+                                                            std::memory_order_relaxed);
+        rex::frame_stats::t_ps4_last_wake_ns = wake_ns;
+        rex::frame_stats::NotePs4Sleep(uint32_t(scePthreadGetthreadid()), uint64_t(timeout_ms) * 1000,
+                                       uint64_t(wake_ns - sleep_begin_ns) / 1000);
+      }
 #endif
     }
     CheckTitleTermination();

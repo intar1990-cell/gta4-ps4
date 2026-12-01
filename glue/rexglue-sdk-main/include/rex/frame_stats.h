@@ -29,6 +29,28 @@ inline std::atomic<bool> g_frame_generation_active{false};
 // and the time asked for against the time they took (PS4 audio line).
 inline std::atomic<uint64_t> g_guest_sleeps{0}, g_guest_sleep_requested_us{0},
     g_guest_sleep_actual_us{0};
+// [ps4 slim 17] The same per thread (host tid, as the profiler's), and when
+// this thread last woke from one (the wait trace: did the thread that
+// signalled the main thread just wake from a sleep, i.e. poll for work?).
+struct Ps4SleepSlot {
+  std::atomic<uint32_t> tid{0};
+  std::atomic<uint64_t> count{0}, asked_us{0}, took_us{0};
+};
+inline constexpr uint32_t kPs4SleepSlots = 64;
+inline Ps4SleepSlot g_ps4_sleep_slots[kPs4SleepSlots];
+inline thread_local int64_t t_ps4_last_wake_ns = 0;
+inline void NotePs4Sleep(uint32_t tid, uint64_t asked_us, uint64_t took_us) {
+  for (uint32_t i = 0; i < kPs4SleepSlots; ++i) {
+    Ps4SleepSlot& slot = g_ps4_sleep_slots[(tid + i) % kPs4SleepSlots];
+    uint32_t current = slot.tid.load(std::memory_order_relaxed);
+    if (current == 0 && slot.tid.compare_exchange_strong(current, tid)) current = tid;
+    if (current != tid) continue;
+    slot.count.fetch_add(1, std::memory_order_relaxed);
+    slot.asked_us.fetch_add(asked_us, std::memory_order_relaxed);
+    slot.took_us.fetch_add(took_us, std::memory_order_relaxed);
+    return;
+  }
+}
 
 inline int64_t NowNs() {
   return std::chrono::duration_cast<std::chrono::nanoseconds>(

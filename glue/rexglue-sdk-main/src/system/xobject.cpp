@@ -154,8 +154,8 @@ void NotePs4Wait(uint32_t role, uint64_t key, uint64_t us) {
 struct Ps4TraceEntry {
   uint32_t role = 0, wait_lr = 0, handle = 0, type = 0;
   uint64_t who = 0;  // tid << 32 | signaller LR (0: never signalled)
-  uint64_t us = 0, wake_us = 0;
-  uint32_t count = 0, during = 0;
+  uint64_t us = 0, wake_us = 0, slept_to_signal_us = 0;
+  uint32_t count = 0, during = 0, slept_in_wait = 0;
   bool used = false;
 };
 constexpr uint32_t kPs4TraceEntries = 256;
@@ -167,6 +167,7 @@ void NotePs4Trace(uint32_t role, uint32_t wait_lr, rex::system::XObject* object,
                   int64_t end_ns) {
   const uint64_t who = object->ps4_signal_who_.load(std::memory_order_relaxed);
   const int64_t signal_ns = object->ps4_signal_ns_.load(std::memory_order_relaxed);
+  const int64_t signal_wake_ns = object->ps4_signal_wake_ns_.load(std::memory_order_relaxed);
   const uint32_t handle = object->handle();
   const uint64_t h = (uint64_t(role) * 0x9E3779B97F4A7C15ull) ^ (uint64_t(wait_lr) * 0xC2B2AE3D27D4EB4Full) ^
                      (uint64_t(handle) * 0x165667B19E3779F9ull) ^ (who * 0x27D4EB2F165667C5ull);
@@ -189,6 +190,12 @@ void NotePs4Trace(uint32_t role, uint32_t wait_lr, rex::system::XObject* object,
     if (signal_ns >= begin_ns && signal_ns <= end_ns) {
       ++e.during;
       e.wake_us += uint64_t(end_ns - signal_ns) / 1000;
+      // The signaller woke from a guest sleep after this wait began: it was
+      // asleep while the main thread waited (polling for work?).
+      if (signal_wake_ns >= begin_ns && signal_wake_ns <= signal_ns) {
+        ++e.slept_in_wait;
+        e.slept_to_signal_us += uint64_t(signal_ns - signal_wake_ns) / 1000;
+      }
     }
     return;
   }
@@ -343,12 +350,27 @@ void Ps4ReportGuestWaits(double seconds) {
         REXLOG_WARN(
             "ps4 wait-trace: {} at {:08X} on {} {:08X}: {:.0f} ms/{} waits; last signalled by "
             "tid {} from {:08X}; signalled during the wait {}x, woke {:.2f} ms after the signal "
-            "on average",
+            "on average; the signaller was asleep when the wait began {}x, then signalled "
+            "{:.2f} ms after waking on average",
             kRoles[role], e.wait_lr, rex::ps5diag::ObjectTypeName(e.type), e.handle,
             e.us / 1000.0, e.count, uint32_t(e.who >> 32), uint32_t(e.who), e.during,
-            e.during ? e.wake_us / 1000.0 / e.during : 0.0);
+            e.during ? e.wake_us / 1000.0 / e.during : 0.0, e.slept_in_wait,
+            e.slept_in_wait ? e.slept_to_signal_us / 1000.0 / e.slept_in_wait : 0.0);
       }
     }
+    // Per-thread guest sleeps (KeDelayExecutionThread of 1 ms or more).
+    std::string sleeps;
+    for (auto& slot : rex::frame_stats::g_ps4_sleep_slots) {
+      const uint32_t tid = slot.tid.load(std::memory_order_relaxed);
+      const uint64_t n = slot.count.exchange(0, std::memory_order_relaxed);
+      const uint64_t asked = slot.asked_us.exchange(0, std::memory_order_relaxed);
+      const uint64_t took = slot.took_us.exchange(0, std::memory_order_relaxed);
+      if (tid && n) {
+        sleeps += fmt::format(" tid {}: {}x asked {:.2f} took {:.2f} ms;", tid, n, asked / 1000.0 / n,
+                              took / 1000.0 / n);
+      }
+    }
+    if (!sleeps.empty()) REXLOG_WARN("ps4 sleeps per thread (10 s):{}", sleeps);
     const uint64_t dropped = g_ps4_trace_dropped.exchange(0, std::memory_order_relaxed);
     if (dropped) REXLOG_WARN("ps4 wait-trace: {} waits not counted (table full)", dropped);
   }
@@ -368,6 +390,7 @@ void XObject::Ps4NoteSignal() {
   ps4_signal_who_.store((uint64_t(rex::thread::current_thread_system_id()) << 32) | lr,
                         std::memory_order_relaxed);
   ps4_signal_ns_.store(rex::frame_stats::NowNs(), std::memory_order_relaxed);
+  ps4_signal_wake_ns_.store(rex::frame_stats::t_ps4_last_wake_ns, std::memory_order_relaxed);
 #endif
 }
 

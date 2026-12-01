@@ -240,6 +240,7 @@ class XObject {
   // written with ps4_wait_trace on; read by the wait trace (xobject.cpp).
   std::atomic<uint64_t> ps4_signal_who_{0};
   std::atomic<int64_t> ps4_signal_ns_{0};
+  std::atomic<int64_t> ps4_signal_wake_ns_{0};  // (the signaller's last wake from a sleep)
   void Ps4NoteSignal();
 
  private:

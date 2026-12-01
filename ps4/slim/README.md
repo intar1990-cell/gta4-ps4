@@ -163,3 +163,11 @@ Log 016 (test 15) read in full: no freeze of 500 ms or more in the whole session
 - `ps4_ab_test = true`: each L3 + R3 benchmark alternates variant A (odd, as test 15) and B (even: this test's changes), so one session compares both on one route; the lines say which variant.
 - Variant B: `ps4_global_lock_spin` - the global lock as on the PS5: compare-exchange; contended: 2000 pauses, 200 yields, then 50 µs naps. Switchable while the game runs (the switch holds the lock while it flips). Every 10 s a `ps4 global lock` line counts the contended acquisitions and their wait, per mode.
 - `ps4_wait_trace = true`: every 10 s, `ps4 wait-trace` lines for the main and render threads: where they waited, on which object, which thread (profiler tid) and game code last signalled it, and how soon they woke after the signal.
+
+## Slim test 17
+
+Logs 017-020 (test 16): three A rides 13.4 / 14.1 / 14.9 FPS (the spread of one route), B 13.8; hitches unchanged; audio silence 4.4-4.8 s per minute in A, 3.2 in B, and the global lock's waiting ~1.35 s per 10 s in A, ~0.85 in B. The wait trace: the render thread waits for the main thread; the main thread waits ~3 s per 10 s on a semaphore released by one guest thread that spends ~85% of its time in guest sleeps (~16 ms each, ~570 per 10 s) and ~2 s on an event set by the three job workers. Hitch lengths are not quantised to ~17 ms steps, so it is not a vblank-like ticker; it may poll for work. Every log: `nanosleep(1 us)` takes ~1000 us, so the 50 us / 100 us naps of the global lock and the malloc lock waiters last ~1 ms.
+
+- `ps4_global_lock_spin = true` by default now.
+- `ps4_ab_test = true`: variant A or B per game start (odd / even; count in `/data/LibertyRecomp/ps4_ab_count.txt`); B = `ps4_short_waits`: lock and malloc waiters yield instead of napping.
+- Wait trace: whether the thread that signalled the main thread was asleep when the wait began, and how soon after waking it signalled; `ps4 sleeps per thread` every 10 s; each guest thread's context words (the real routine behind 82849940).

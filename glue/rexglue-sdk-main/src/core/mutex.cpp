@@ -84,6 +84,8 @@ void ps4_global_mutex::InnerLock(int m) {
         __builtin_ia32_pause();
       } else if (tries < 2200) {
         sched_yield();
+      } else if (g_ps4_short_waits.load(std::memory_order_relaxed)) {
+        sched_yield();
       } else {
         const timespec nap{0, 50000};
         nanosleep(&nap, nullptr);

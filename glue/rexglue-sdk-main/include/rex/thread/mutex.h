@@ -125,6 +125,10 @@ class ps4_global_mutex {
 using global_mutex = ps4_global_mutex;
 // 0: std::recursive_mutex, 1: spin (PS5 way). Logs nothing.
 void SetPs4GlobalLockMode(int mode);
+// [ps4 slim 17] A PS4 sleep lasts at least ~1 ms (nanosleep(1 us) took ~1000 us
+// in every log), so the "short naps" of the global lock (50 us) and of musl's
+// malloc lock waiters (100 us) last 1 ms. Set: they yield instead.
+inline std::atomic<bool> g_ps4_short_waits{false};
 #else
 using global_mutex = std::recursive_mutex;
 #endif

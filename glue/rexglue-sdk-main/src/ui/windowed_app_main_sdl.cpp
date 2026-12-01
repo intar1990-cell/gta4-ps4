@@ -688,11 +688,14 @@ REXCVAR_DEFINE_INT32(ps4_freeze_snapshot_ms, 150, "PS4",
                      "ps4_freeze_snapshots: how long without a frame before the first snapshot (ms)")
     .range(100, 5000);
 REXCVAR_DEFINE_BOOL(ps4_ab_test, false, "PS4",
-                    "Slim test 16: each L3 + R3 benchmark alternates variant A (odd: the test's "
-                    "changes off) and B (even: on), so one session compares both on one route");
+                    "Slim test 17: each game start alternates variant A (odd starts: the test's "
+                    "change off) and B (even: on); the count is kept in /data/LibertyRecomp");
 REXCVAR_DEFINE_BOOL(ps4_global_lock_spin, false, "PS4",
                     "The global critical region's lock spins, yields, naps (the PS5 way) instead "
-                    "of libkernel's pthread mutex (with ps4_ab_test: variant B only)");
+                    "of libkernel's pthread mutex");
+REXCVAR_DEFINE_BOOL(ps4_short_waits, false, "PS4",
+                    "Lock waiters (global lock, malloc) yield instead of a ~1 ms PS4 nap "
+                    "(with ps4_ab_test: variant B only)");
 REXCVAR_DEFINE_BOOL(ps4_freeze_snapshots, false, "PS4",
                     "When no frame came for 150 ms, log every thread's stack (twice per freeze "
                     "at most, at most every 10 s)");
@@ -751,10 +754,31 @@ static void Ps4Profiler() {
       static int64_t max_gap_ns = 0;
       static double worst_second_fps = 1e9;
       static uint64_t start_gaps = 0, start_silent = 0;
-      // [ps4 slim 16] A/B: variant B = this test's changes on.
-      static bool variant_b = false;
+      // [ps4 slim 17] A/B per game start (the route is ridden once per start).
+      static int variant = -1;  // -1: not chosen, 0: A, 1: B
+      if (variant < 0) {
+        variant = 0;
+        if (REXCVAR_GET(ps4_ab_test)) {
+          const char* path = "/data/LibertyRecomp/ps4_ab_count.txt";
+          unsigned count = 0;
+          if (FILE* f = std::fopen(path, "r")) {
+            if (std::fscanf(f, "%u", &count) != 1) count = 0;
+            std::fclose(f);
+          }
+          ++count;
+          if (FILE* f = std::fopen(path, "w")) {
+            std::fprintf(f, "%u\n", count);
+            std::fclose(f);
+          }
+          variant = (count % 2) == 0 ? 1 : 0;
+          REXLOG_WARN("ps4 A/B: game start {} -> variant {}", count, variant ? "B" : "A");
+        }
+        const bool short_waits = REXCVAR_GET(ps4_ab_test) ? variant == 1 : REXCVAR_GET(ps4_short_waits);
+        rex::thread::g_ps4_short_waits.store(short_waits, std::memory_order_relaxed);
+        REXLOG_WARN("ps4 short waits: {}", short_waits ? "yield (variant B)" : "1 ms naps");
+      }
       {
-        const bool want = REXCVAR_GET(ps4_ab_test) ? variant_b : REXCVAR_GET(ps4_global_lock_spin);
+        const bool want = REXCVAR_GET(ps4_global_lock_spin);
         static int applied = -1;
         if (applied != int(want)) {
           applied = int(want);
@@ -770,10 +794,6 @@ static void Ps4Profiler() {
         if (!running) {
           running = true;
           ++number;
-          if (REXCVAR_GET(ps4_ab_test)) {
-            variant_b = (number % 2) == 0;
-            rex::thread::SetPs4GlobalLockMode(variant_b ? 1 : 0);
-          }
           start_frames = last_frames = second_frames = frames;
           start_ns = last_change_ns = second_start_ns = now_ns;
           over100 = over300 = 0;
@@ -783,7 +803,7 @@ static void Ps4Profiler() {
           start_silent = rex::ps5diag::g_audio_silent_frames_total.load(std::memory_order_relaxed);
           REXLOG_WARN("ps4 benchmark {}: started at frame {}; variant {} (global lock: {})", number,
                       frames,
-                      REXCVAR_GET(ps4_ab_test) ? (variant_b ? "B" : "A") : "-",
+                      REXCVAR_GET(ps4_ab_test) ? (variant == 1 ? "B" : "A") : "-",
                       rex::thread::global_critical_region::mutex().mode.load() ? "spin" : "pthread mutex");
         } else {
           running = false;
@@ -797,7 +817,7 @@ static void Ps4Profiler() {
               "ps4 benchmark {}{}: {:.0f} s, {} frames, {:.1f} FPS average, worst second {:.0f} FPS; "
               "hitches {} over 100 ms ({:.1f} per minute), {} over 300 ms, longest {:.0f} ms; "
               "audio {} gaps, {:.1f} s of silence",
-              number, REXCVAR_GET(ps4_ab_test) ? (variant_b ? " (variant B)" : " (variant A)") : "", seconds, frames - start_frames, fps,
+              number, REXCVAR_GET(ps4_ab_test) ? (variant == 1 ? " (variant B)" : " (variant A)") : "", seconds, frames - start_frames, fps,
               worst_second_fps > 1e8 ? fps : worst_second_fps, over100,
               seconds > 0 ? over100 * 60.0 / seconds : 0.0, over300, max_gap_ns / 1e6, gaps,
               double(silent) * 256.0 / 48000.0);

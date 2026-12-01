@@ -47,6 +47,7 @@
 #include <rex/diagnostics/policy.h>
 #include <rex/platform.h>
 #include <rex/cvar.h>
+#include <rex/thread/mutex.h>
 #include <rex/string.h>
 
 #if REX_PLATFORM_PS4
@@ -1384,6 +1385,10 @@ void __wrap___wait(volatile int* address, volatile int* /*waiters*/, int value, 
   for (int i = 0; i < 16; ++i) {
     if (*address != value) return;
     sched_yield();
+  }
+  if (rex::thread::g_ps4_short_waits.load(std::memory_order_relaxed)) {
+    while (*address == value) sched_yield();
+    return;
   }
   while (*address == value) sceKernelUsleep(100);
 }
