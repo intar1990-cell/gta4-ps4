@@ -673,6 +673,10 @@ REXCVAR_DEFINE_BOOL(ps4_cpu_sampler, true, "PS4",
 // [ps4 slim] The freezes (logs 011/012: 200+ frames over 100 ms, most of them
 // the main thread waiting on the game's other threads) are spikes the 30 s
 // profile averages away: while one lasts, where every thread is.
+namespace rex::ps5diag {
+extern std::atomic<uint32_t> g_benchmark_toggles;
+extern std::atomic<uint64_t> g_audio_gaps_total, g_audio_silent_frames_total;
+}  // namespace rex::ps5diag
 REXCVAR_DEFINE_BOOL(ps4_main_stack_on_freeze, false, "PS4",
                     "When no frame came for 300 ms, the main thread's stack (twice, 150 ms apart; "
                     "30 at most, 5 s apart)");
@@ -722,6 +726,73 @@ static void Ps4Profiler() {
         }
         seen_frames = frames;
         last_present_ms = now;
+      }
+    }
+    {
+      // [ps4 slim] Benchmark: L3 + R3 held a second starts a measurement,
+      // again stops it; then one summary line ("ps4 benchmark") for exactly
+      // that stretch, so tests can be compared on the same route.
+      static uint32_t seen_toggles = 0;
+      static bool running = false;
+      static uint32_t number = 0;
+      static uint64_t start_frames = 0, last_frames = 0, second_frames = 0;
+      static int64_t start_ns = 0, last_change_ns = 0, second_start_ns = 0;
+      static uint32_t over100 = 0, over300 = 0;
+      static int64_t max_gap_ns = 0;
+      static double worst_second_fps = 1e9;
+      static uint64_t start_gaps = 0, start_silent = 0;
+      const uint32_t toggles = rex::ps5diag::g_benchmark_toggles.load(std::memory_order_acquire);
+      const uint64_t frames = rex::frame_stats::g_presents.load(std::memory_order_acquire);
+      const int64_t now_ns = rex::frame_stats::NowNs();
+      if (toggles != seen_toggles) {
+        seen_toggles = toggles;
+        if (!running) {
+          running = true;
+          ++number;
+          start_frames = last_frames = second_frames = frames;
+          start_ns = last_change_ns = second_start_ns = now_ns;
+          over100 = over300 = 0;
+          max_gap_ns = 0;
+          worst_second_fps = 1e9;
+          start_gaps = rex::ps5diag::g_audio_gaps_total.load(std::memory_order_relaxed);
+          start_silent = rex::ps5diag::g_audio_silent_frames_total.load(std::memory_order_relaxed);
+          REXLOG_WARN("ps4 benchmark {}: started at frame {}", number, frames);
+        } else {
+          running = false;
+          const double seconds = double(now_ns - start_ns) / 1e9;
+          const double fps = seconds > 0 ? double(frames - start_frames) / seconds : 0.0;
+          const uint64_t gaps =
+              rex::ps5diag::g_audio_gaps_total.load(std::memory_order_relaxed) - start_gaps;
+          const uint64_t silent =
+              rex::ps5diag::g_audio_silent_frames_total.load(std::memory_order_relaxed) - start_silent;
+          REXLOG_WARN(
+              "ps4 benchmark {}: {:.0f} s, {} frames, {:.1f} FPS average, worst second {:.0f} FPS; "
+              "hitches {} over 100 ms ({:.1f} per minute), {} over 300 ms, longest {:.0f} ms; "
+              "audio {} gaps, {:.1f} s of silence",
+              number, seconds, frames - start_frames, fps,
+              worst_second_fps > 1e8 ? fps : worst_second_fps, over100,
+              seconds > 0 ? over100 * 60.0 / seconds : 0.0, over300, max_gap_ns / 1e6, gaps,
+              double(silent) * 256.0 / 48000.0);
+        }
+      }
+      if (running) {
+        if (frames != last_frames) {
+          const int64_t gap = now_ns - last_change_ns;
+          if (frames - last_frames == 1) {
+            if (gap >= 100000000) ++over100;
+            if (gap >= 300000000) ++over300;
+            max_gap_ns = std::max(max_gap_ns, gap);
+          }
+          last_frames = frames;
+          last_change_ns = now_ns;
+        }
+        if (now_ns - second_start_ns >= 1000000000) {
+          const double second_fps =
+              double(frames - second_frames) * 1e9 / double(now_ns - second_start_ns);
+          worst_second_fps = std::min(worst_second_fps, second_fps);
+          second_frames = frames;
+          second_start_ns = now_ns;
+        }
       }
     }
     if (REXCVAR_GET(ps4_main_stack_on_freeze)) {

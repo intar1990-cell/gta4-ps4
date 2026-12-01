@@ -21,6 +21,13 @@
 #include <rex/input/flags.h>
 #include <rex/input/input.h>
 #include <rex/logging.h>
+#include <chrono>
+
+namespace rex::ps5diag {
+// [ps4 slim] Holding L3 + R3 for a second starts or stops a benchmark
+// measurement (counted here, handled by the profiler thread).
+extern std::atomic<uint32_t> g_benchmark_toggles;
+}
 
 namespace rex::input::ps4 {
 
@@ -84,6 +91,18 @@ X_STATUS PS4InputDriver::Setup() {
 
 void PS4InputDriver::RefreshUsers() {
   if (!pad_initialized_) return;
+  // [ps4 slim] Log 016: the main thread waited 0.3 s for this driver's mutex.
+  // Every capabilities query and every UI poll rescanned the logged-in users
+  // (taking the mutex); once a second is enough to notice a new login.
+  {
+    static std::atomic<int64_t> last_refresh_ms{0};
+    const int64_t now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                               std::chrono::steady_clock::now().time_since_epoch())
+                               .count();
+    const int64_t last = last_refresh_ms.load(std::memory_order_relaxed);
+    if (last && now_ms - last < 1000) return;
+    last_refresh_ms.store(now_ms, std::memory_order_relaxed);
+  }
 
   OrbisUserServiceLoginUserIdList list{};
   for (auto& id : list.userId) id = ORBIS_USER_SERVICE_USER_ID_INVALID;
@@ -231,29 +250,63 @@ X_RESULT PS4InputDriver::GetState(uint32_t user_index, X_INPUT_STATE* out_state)
     return X_ERROR_DEVICE_NOT_CONNECTED;
   }
 
-  std::lock_guard<std::mutex> lock(mutex_);
-  auto& slot = slots_[user_index];
-  if (slot.handle < 0) {
-    // Pad was closed between our release and re-lock.
-    return X_ERROR_DEVICE_NOT_CONNECTED;
-  }
-  if (!pad.connected) {
-    slot.connected = false;
-    return X_ERROR_DEVICE_NOT_CONNECTED;
-  }
-  slot.connected = true;
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto& slot = slots_[user_index];
+    if (slot.handle < 0) {
+      // Pad was closed between our release and re-lock.
+      return X_ERROR_DEVICE_NOT_CONNECTED;
+    }
+    if (!pad.connected) {
+      slot.connected = false;
+      return X_ERROR_DEVICE_NOT_CONNECTED;
+    }
+    slot.connected = true;
 
-  // Bump packet_number whenever buttons/timestamp change.
-  if (pad.buttons != slot.last_buttons ||
-      pad.timestamp != slot.last_timestamp) {
-    slot.packet_number++;
-    slot.last_buttons = pad.buttons;
-    slot.last_timestamp = pad.timestamp;
-  }
+    // Bump packet_number whenever buttons/timestamp change.
+    if (pad.buttons != slot.last_buttons ||
+        pad.timestamp != slot.last_timestamp) {
+      slot.packet_number++;
+      slot.last_buttons = pad.buttons;
+      slot.last_timestamp = pad.timestamp;
+    }
 
-  std::memset(out_state, 0, sizeof(*out_state));
-  out_state->packet_number = slot.packet_number;
+    std::memset(out_state, 0, sizeof(*out_state));
+    out_state->packet_number = slot.packet_number;
+  }
+  // [ps4 slim] The translation and the debug trace below no longer run with
+  // the mutex held (the trace is a kernel debug print).
   TranslatePadState(pad, out_state->gamepad);
+  if (user_index == 0) {
+    // L3 + R3 held for a second: toggle the benchmark measurement; the light
+    // bar turns green while it runs.
+    static std::mutex combo_mutex;  // GetState runs on more than one thread
+    std::lock_guard<std::mutex> combo_lock(combo_mutex);
+    static int64_t held_since_ms = 0;
+    static bool toggled_this_hold = false;
+    static bool measuring = false;
+    const uint32_t combo = ORBIS_PAD_BUTTON_L3 | ORBIS_PAD_BUTTON_R3;
+    const int64_t now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                               std::chrono::steady_clock::now().time_since_epoch())
+                               .count();
+    if ((pad.buttons & combo) == combo) {
+      if (!held_since_ms) held_since_ms = now_ms;
+      if (!toggled_this_hold && now_ms - held_since_ms >= 1000) {
+        toggled_this_hold = true;
+        measuring = !measuring;
+        rex::ps5diag::g_benchmark_toggles.fetch_add(1, std::memory_order_acq_rel);
+        if (measuring) {
+          OrbisPadColor green{0, 255, 0, 255};
+          scePadSetLightBar(handle, &green);
+        } else {
+          scePadResetLightBar(handle);
+        }
+      }
+    } else {
+      held_since_ms = 0;
+      toggled_this_hold = false;
+    }
+  }
   if ((g_ps4_pad_trace_polls.fetch_add(1, std::memory_order_relaxed) % 120) == 0) {
     char trace[192];
     std::snprintf(

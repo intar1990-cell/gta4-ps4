@@ -1,4 +1,4 @@
-# native-slim.toml - settings for the 'GTA IV (Slim tests 2-11)' install on a base PS4 / PS4 Slim.
+# native-slim.toml - settings for the 'GTA IV (Slim tests 2-12)' install on a base PS4 / PS4 Slim.
 # Read only by the Slim test build; the official install keeps using native.toml.
 # Changes vs. the official native.toml (all aim at fewer draws per frame, the measured CPU limit):
 #   draw distance 0.5 -> 0.35, traffic/parked/ped/scenario densities 0.5 -> 0.35,
@@ -75,6 +75,10 @@ ps4_read_cache_mb = 128
 ps4_read_stats = true
 # test 11: the main thread's stack when no frame comes for 0.3 s (measuring only)
 ps4_main_stack_on_freeze = true
+# test 12: where the renderer's time per frame goes, every 5 s (measuring only, ~0.6 ms a frame)
+ps4_capture_split = true
+# test 12: benchmark: hold L3 + R3 (both sticks pressed) for 1 second to start (light bar turns
+# green), again to stop; the log then gets one summary line for that stretch
 # test 9 (freezes): the game's main and render threads and the renderer's two threads get priority
 # over the ~20 game helper threads (set to 0 to switch off)
 ps4_renderer_priority = 600
@@ -91,8 +95,8 @@ gta4_native_frame_timeline = false
 
 # LXXXV-b: console presets (the PS4 had the desktop ones: draw distance 3x,
 # shadow distance 2x, population 1.25x, SMAA). PS5/Android values, 30 FPS cap.
-# test 10: was 0.35 (models and textures stayed low-detail until close; back to 0.35 if freezes get worse)
-gta4_draw_distance_scale = 0.6
+# test 12: 0.45 (test 10/11 had 0.6: busy streets overloaded the renderer; the PS3/360 is 1.0)
+gta4_draw_distance_scale = 0.45
 gta4_shadow_distance_scale = 0.5
 gta4_traffic_density_scale = 0.35
 gta4_parked_car_density_scale = 0.35

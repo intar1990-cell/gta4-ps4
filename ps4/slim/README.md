@@ -123,3 +123,10 @@ Log 015 (test 10, 4 min): hitches 23/min (test 9: 34/min), >300 ms 1/min (1.6), 
 - `ps4_read_stats = true`: per 10 s reads, KB, hits/misses, disk ms, reads over 30 ms, slowest.
 - `ps4_main_stack_on_freeze = true`: main thread stack twice when no frame for 300 ms.
 - `tools/slow.py`: symbolizes the slow-frame report.
+
+## Slim test 12
+
+Log 016 (test 11, 3.4 min): read cache ~85% hits; disk up to 4.6 s per 10 s entering new areas. At draw distance 0.6 draws per frame ~1550-1700 (0.35: ~1200), recorder work at hitches 75-90 ms (0.35: ~50 ms); main thread waited up to 5.7 s per 10 s on the renderer. Main-thread stack on a 305 ms freeze: blocked on PS4InputDriver's mutex in GetState. Note: draw distance 1.0 = retail console (gta4_draw_distance_policy.h).
+- Input driver: RefreshUsers at most once a second; GetState releases the mutex before translating and the kernel debug trace.
+- Benchmark: hold L3 + R3 one second to start (light bar green) and again to stop; "ps4 benchmark N:" summary (FPS average, worst second, hitches over 100/300 ms, longest, audio gaps/silence).
+- `gta4_draw_distance_scale = 0.45`, `ps4_capture_split = true` (existing recorder/capture split, every 5 s).

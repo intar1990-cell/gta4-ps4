@@ -571,6 +571,10 @@ void KeepOtherThreadsOn(uint64_t mask, uintptr_t title_thread, uintptr_t main_th
 extern "C" int32_t ps4_pthread_setaffinity(pthread_t, uint64_t) asm("scePthreadSetaffinity");
 extern "C" int32_t ps4_pthread_getaffinity(pthread_t, uint64_t*) asm("scePthreadGetaffinity");
 extern "C" int32_t ps4_pthread_setprio(pthread_t, int) asm("scePthreadSetprio");
+// [ps4 slim] Benchmark measurement (L3 + R3, see ps4_input_driver.cpp) and the
+// audio output's running totals it reads.
+std::atomic<uint32_t> g_benchmark_toggles{0};
+std::atomic<uint64_t> g_audio_gaps_total{0}, g_audio_silent_frames_total{0};
 }  // namespace rex::ps5diag
 // [ps4 slim] Log 013's freeze snapshots: in 16 of 24 freezes the game's render
 // thread was busy converting draw commands while the main thread waited for

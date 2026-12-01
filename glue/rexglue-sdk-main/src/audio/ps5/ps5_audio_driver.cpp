@@ -29,6 +29,12 @@ REXCVAR_DEFINE_UINT32(ps5_audio_frames, REX_PLATFORM_PS4 ? 24 : 12, "PS5",
                       "Sound frames queued ahead of the speakers (5.3 ms each): fewer is less delay")
     .range(2, 64);
 
+#if REX_PLATFORM_PS4
+#include <atomic>
+namespace rex::ps5diag {
+extern std::atomic<uint64_t> g_audio_gaps_total, g_audio_silent_frames_total;
+}
+#endif
 namespace rex::audio {
 extern std::atomic<uint64_t> g_mixer_callbacks, g_mixer_callback_us, g_mixer_callback_max_us;
 }
@@ -124,6 +130,10 @@ void Ps5AudioDriver::OutputThread() {
       started = true, in_gap = false;
     } else if (started && !paused_.load(std::memory_order_relaxed)) {
       gaps += in_gap ? 0 : 1;
+#if REX_PLATFORM_PS4
+      if (!in_gap) rex::ps5diag::g_audio_gaps_total.fetch_add(1, std::memory_order_relaxed);
+      rex::ps5diag::g_audio_silent_frames_total.fetch_add(1, std::memory_order_relaxed);
+#endif
       in_gap = true;
       ++silent;
     }
