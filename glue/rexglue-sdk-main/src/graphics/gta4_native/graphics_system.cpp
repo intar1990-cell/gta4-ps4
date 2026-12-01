@@ -177,6 +177,17 @@ void Ps4GraphicsSetupTrace(const char* stage) {
 // draws' complete constant snapshots. Off: the paths of XCIII. (XCIV also
 // reused the render-state decode while its device bytes were unchanged: they
 // change on most draws, so it measured ~1 ms a frame slower and is gone.)
+REXCVAR_DEFINE_BOOL(ps4_frame_2370_trace, false, "GPU",
+                    "PS4: the old black-screen investigation's extra tracing in frames 2370-2400 "
+                    "(writes to the debug output, ~1 s freeze on retail consoles)");
+// [ps4 slim test 14] Every frame-2370..2400 diagnostic goes through this.
+static inline bool Ps4TargetFrameTrace(uint64_t frame) {
+  return frame >= 2370 && frame <= 2400 && REXCVAR_GET(ps4_frame_2370_trace);
+}
+REXCVAR_DEFINE_INT32(ps4_slow_recorder_ms, 0, "GPU",
+                     "PS4: when a frame of the renderer takes at least this long, log where the "
+                     "time went (0 = off)")
+    .range(0, 10000);
 REXCVAR_DEFINE_BOOL(ps4_frame_ring, true, "GPU",
                     "PS4: keep a copy of the last frames' commands for crash reports (costs ~1% "
                     "of the recorder)");
@@ -8757,6 +8768,9 @@ void Gta4NativeGraphicsSystem::FrameRecorderMain() {
     rex::frame_stats::g_frame_pacer_us.store(0, std::memory_order_relaxed);
 #if REX_PLATFORM_PS4
     ps4_rsplit::BeginFrame();
+    const int32_t slow_recorder_ms = REXCVAR_GET(ps4_slow_recorder_ms);
+    profile::ps4_watch::g_on.store(slow_recorder_ms > 0, std::memory_order_relaxed);
+    if (slow_recorder_ms > 0) profile::ps4_watch::g_totals = {};
 #endif
     RunReleaseEffects(recording_release_effects_);
     BeginModernShaderFrame();
@@ -8770,6 +8784,27 @@ void Gta4NativeGraphicsSystem::FrameRecorderMain() {
       rex::frame_stats::NoteRecorderFrame(busy_us);
 #if REX_PLATFORM_PS4
       ps4_rsplit::EndFrame(paced_us);
+      if (slow_recorder_ms > 0 && total_us >= uint64_t(slow_recorder_ms) * 1000) {
+        // Where a far too long frame went: watched operations by their total
+        // time (nested ones are counted inside their parents too).
+        static const double tsc_per_ms =
+            double(ps4_split::sceKernelGetTscFrequency()) / 1000.0;
+        const auto& totals = profile::ps4_watch::g_totals;
+        std::array<uint32_t, profile::kCpuOpCount> order{};
+        for (uint32_t i = 0; i < order.size(); ++i) order[i] = i;
+        std::sort(order.begin(), order.end(),
+                  [&](uint32_t a, uint32_t b) { return totals.ticks[a] > totals.ticks[b]; });
+        std::string parts;
+        for (uint32_t n = 0; n < 12 && totals.ticks[order[n]]; ++n) {
+          const uint32_t i = order[n];
+          parts += fmt::format(" {} {:.0f} ms ({}x, longest {:.0f});",
+                               profile::CpuOpName(profile::CpuOp(i)),
+                               double(totals.ticks[i]) / tsc_per_ms, totals.calls[i],
+                               double(totals.max_ticks[i]) / tsc_per_ms);
+        }
+        REXLOG_WARN("ps4 slow recorder frame {}: {:.0f} ms (frame limit hold {:.0f}):{}",
+                    timeline_frame, total_us / 1000.0, paced_us / 1000.0, parts);
+      }
 #endif
     }
     MarkFrameTimeline(timeline_frame, kTimelinePublishEnd);
@@ -24706,7 +24741,7 @@ bool Gta4NativeGraphicsSystem::BindCommonDrawState(
 
   const auto fail_common_state = [this, &command, pipeline](int line) {
 #if REX_PLATFORM_PS4
-    if (diagnostic_submitted_frame_ >= 2370 && diagnostic_submitted_frame_ <= 2400) {
+    if (Ps4TargetFrameTrace(diagnostic_submitted_frame_)) {
       static std::atomic<uint32_t> ps4_target_failure_count{0};
       const uint32_t target_failure =
           ps4_target_failure_count.fetch_add(1, std::memory_order_relaxed) + 1;
@@ -25469,7 +25504,7 @@ bool Gta4NativeGraphicsSystem::RecordPrimitiveUpBatch(
                                              uint64_t vertex_total, uint64_t index_count,
                                              bool pipeline_ready) {
 #if REX_PLATFORM_PS4
-    if (diagnostic_submitted_frame_ >= 2370 && diagnostic_submitted_frame_ <= 2400) {
+    if (Ps4TargetFrameTrace(diagnostic_submitted_frame_)) {
       if (diagnostic_command_index_ < 4) {
         int32_t stage_code = 0;
         if (std::strcmp(stage, "invalid-topology") == 0) stage_code = 1;
@@ -25586,7 +25621,7 @@ bool Gta4NativeGraphicsSystem::RecordPrimitiveUp(VkCommandBuffer command_buffer,
     static std::atomic<uint64_t> failure_count{0};
     const uint64_t count = NextNativeTraceDiagnosticCount(failure_count);
 #if REX_PLATFORM_PS4
-    if (diagnostic_submitted_frame_ >= 2370 && diagnostic_submitted_frame_ <= 2400 &&
+    if (Ps4TargetFrameTrace(diagnostic_submitted_frame_) &&
         diagnostic_command_index_ < 4) {
       int32_t reason_code = 0;
       if (std::strcmp(reason, "command-state-or-payload") == 0) reason_code = 1;
@@ -25607,7 +25642,7 @@ bool Gta4NativeGraphicsSystem::RecordPrimitiveUp(VkCommandBuffer command_buffer,
           submission_tracker_->GetCurrentSubmission(), diagnostic_submitted_frame_,
           diagnostic_command_index_, command.payload.size(), reason_code);
     }
-    if (diagnostic_submitted_frame_ >= 2370 && diagnostic_submitted_frame_ <= 2400) {
+    if (Ps4TargetFrameTrace(diagnostic_submitted_frame_)) {
       static std::atomic<uint32_t> ps4_target_failure_count{0};
       const uint32_t target_failure =
           ps4_target_failure_count.fetch_add(1, std::memory_order_relaxed) + 1;
@@ -25961,7 +25996,7 @@ bool Gta4NativeGraphicsSystem::RecordPrimitiveUp(VkCommandBuffer command_buffer,
   }
   TraceModernShaderDraw(command, target);
 #if REX_PLATFORM_PS4
-  if (diagnostic_submitted_frame_ >= 2370 && diagnostic_submitted_frame_ <= 2400) {
+  if (Ps4TargetFrameTrace(diagnostic_submitted_frame_)) {
     if (diagnostic_command_index_ < 4) {
       const NativeShader* vertex_shader = command.pipeline_state
           ? command.pipeline_state->vertex_shader_resource : nullptr;
@@ -31546,7 +31581,7 @@ bool Gta4NativeGraphicsSystem::RecordNativeFrame(
       transition::IsEnabled() && transition::ActiveTransitionId();
 #if REX_PLATFORM_PS4
   const bool ps4_target_frame_diagnostics =
-      submitted_frame >= 2370 && submitted_frame <= 2400;
+      Ps4TargetFrameTrace(submitted_frame);
 #else
   const bool ps4_target_frame_diagnostics = false;
 #endif
@@ -38338,7 +38373,7 @@ bool Gta4NativeGraphicsSystem::RecordNativeFrame(
       }
     } else if (command.type == CommandType::kDrawPrimitiveUp) {
 #if REX_PLATFORM_PS4
-      if (submitted_frame >= 2370 && submitted_frame <= 2400) {
+      if (Ps4TargetFrameTrace(submitted_frame)) {
         if (command_index < 4) {
           DrawPrimitiveUpCommand flight_draw{};
           std::memcpy(&flight_draw, command.bytes.data(), sizeof(flight_draw));
@@ -38439,7 +38474,7 @@ bool Gta4NativeGraphicsSystem::RecordNativeFrame(
         command_recorded = RecordPrimitiveUp(command_buffer, command, target.width, target.height,
                                              target, resources);
       }
-      if (submitted_frame >= 2370 && submitted_frame <= 2400 && command_index < 4) {
+      if (Ps4TargetFrameTrace(submitted_frame) && command_index < 4) {
         gpu_flight::Record(
             "native.ps4-up-dispatch-result", NativeVulkanHandleIdentity(command_buffer),
             submission_tracker_->GetCurrentSubmission(), submitted_frame, command_index,

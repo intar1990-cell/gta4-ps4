@@ -17,11 +17,51 @@ inline CpuRecorder* CurrentCpuRecorder() {
 inline uint64_t CpuTick() {
   return rex::chrono::Clock::QueryHostTickCount();
 }
+#if REX_PLATFORM_PS4
+// [ps4 slim test 14] Slow-frame watch: the coarse operations (not the
+// per-draw ones) add up their time per thread, so a frame of the recorder
+// that took far too long can say where the time went. Off unless
+// ps4_slow_recorder_ms is set; then each watched scope costs two rdtsc.
+namespace ps4_watch {
+inline std::atomic<bool> g_on{false};
+struct Totals {
+  uint64_t ticks[kCpuOpCount];
+  uint64_t max_ticks[kCpuOpCount];
+  uint32_t calls[kCpuOpCount];
+};
+inline thread_local Totals g_totals{};
+inline constexpr bool Watched(CpuOp op) {
+  switch (op) {
+    case CpuOp::kPublishFrame: case CpuOp::kRefreshOutput: case CpuOp::kCallback:
+    case CpuOp::kCompleteSlot: case CpuOp::kFenceWait: case CpuOp::kTextureRelease:
+    case CpuOp::kTextureEviction: case CpuOp::kTextureDestruction: case CpuOp::kRetiredTextures:
+    case CpuOp::kSurfaceRelease: case CpuOp::kBufferReclamation: case CpuOp::kPersistentReclamation:
+    case CpuOp::kProtectedResources: case CpuOp::kUploadCapacity: case CpuOp::kConstantCapacity:
+    case CpuOp::kTexturePreparation: case CpuOp::kTextureAllocate: case CpuOp::kDescriptorPool:
+    case CpuOp::kRecordFrame: case CpuOp::kPresentCopy: case CpuOp::kTargetRealization:
+    case CpuOp::kPipelineBuild: case CpuOp::kPipelineWait: case CpuOp::kPostFx:
+    case CpuOp::kPackedDepth: case CpuOp::kDriverAllocation: case CpuOp::kDriverDestruction:
+    case CpuOp::kDriverPipeline: case CpuOp::kDriverBegin: case CpuOp::kDriverEnd:
+    case CpuOp::kDriverSubmit: case CpuOp::kDriverMemory:
+      return true;
+    default:
+      return false;
+  }
+}
+inline uint64_t Tsc() { return __builtin_ia32_rdtsc(); }
+}  // namespace ps4_watch
+#endif
 class CpuScope {
  public:
   explicit CpuScope(CpuOp op) : owner_(CurrentCpuRecorder()) {
     if (owner_ && owner_->active())
       token_ = owner_->Enter(op, CpuTick());
+#if REX_PLATFORM_PS4
+    if (ps4_watch::Watched(op) && ps4_watch::g_on.load(std::memory_order_relaxed)) {
+      watch_op_ = op;
+      watch_begin_ = ps4_watch::Tsc();
+    }
+#endif
   }
   ~CpuScope() { End(); }
   void End() {
@@ -29,6 +69,17 @@ class CpuScope {
       owner_->Leave(token_, CpuTick());
       token_ = {};
     }
+#if REX_PLATFORM_PS4
+    if (watch_begin_) {
+      const uint64_t ticks = ps4_watch::Tsc() - watch_begin_;
+      auto& totals = ps4_watch::g_totals;
+      const size_t i = size_t(watch_op_);
+      totals.ticks[i] += ticks;
+      if (ticks > totals.max_ticks[i]) totals.max_ticks[i] = ticks;
+      ++totals.calls[i];
+      watch_begin_ = 0;
+    }
+#endif
   }
   CpuScope(const CpuScope&) = delete;
   CpuScope& operator=(const CpuScope&) = delete;
@@ -36,6 +87,10 @@ class CpuScope {
  private:
   CpuRecorder* owner_ = nullptr;
   CpuRecorder::Token token_{};
+#if REX_PLATFORM_PS4
+  CpuOp watch_op_ = CpuOp::kPublishFrame;
+  uint64_t watch_begin_ = 0;
+#endif
 };
 class CpuPhaseScope {
  public:

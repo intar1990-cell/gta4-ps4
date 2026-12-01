@@ -138,3 +138,12 @@ Measuring build after test 12's first benchmark score (18.2 FPS average, 40 hitc
 - **Benchmark feedback**: L3 + R3 (hold 1 s) now rumbles: one pulse at start, two at stop. The log records the light-bar call result. While running, an interim line `ps4 benchmark N (so far)` is written every 30 s, so a missed stop loses nothing.
 - **Freeze snapshots back on, only for long freezes**: `ps4_freeze_snapshots = true` with the new `ps4_freeze_snapshot_ms = 500` samples every thread's stack when no frame has come for 0.5 s (then again 0.3 s later), to find who holds the lock in the 2.5 s main/recorder freezes. Short hitches stay untouched.
 - **`ps4_frame_ring = false`**: skips the per-frame crash-report copy of all commands (~1% of the recorder) and the one-off frame-2380 dump. Set to true to restore crash frame dumps.
+
+## Slim test 14
+
+Log 018 (test 13) freeze snapshots:
+
+- **Frame ~2372, ~1 s, in every log since test 14**: the recorder sat in `sceKernelDebugOutText` / `snprintf` from the old black-screen investigation's diagnostics for frames 2370-2400. All eight `>= 2370 && <= 2400` checks now go through `Ps4TargetFrameTrace()`, off unless `ps4_frame_2370_trace = true`.
+- **1.5 s freeze (2.5 s in log 017)**: main spins on `command_capture_mutex_`, the title's render thread holds it while waiting for queue space, and the recorder spent 1.5 s in its frame outside every split bucket (the recorder split's "outside" jumped to 33 ms/frame). Where exactly is not visible from the stack scan.
+- New `ps4_slow_recorder_ms` (300 in the toml): coarse native-profiler operations (fence waits, evictions, pipeline builds, allocations, submits; not the per-draw ones) add up their time per frame with rdtsc; a recorder frame over the threshold logs `ps4 slow recorder frame N: ... op X ms (calls, longest)`.
+- Texture eviction was checked: it is already limited to 64 images / 32 MB per frame, so no change there.
