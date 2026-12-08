@@ -109,6 +109,7 @@ struct Ps5WaitScope {
 REXCVAR_DEFINE_BOOL(ps4_wait_trace, false, "PS4",
                     "Every 10 s: what the game's render and main threads waited on, and which "
                     "thread (profiler tid) and game code signalled it");
+REXCVAR_DECLARE(bool, ps4_zero_sleep_yield);  // (xthread.cpp)
 namespace {
 // [ps4 port] Where the game's render thread and main thread wait, and for how
 // long, by the guest code that waits (its LR) and the object's type: summed
@@ -371,6 +372,25 @@ void Ps4ReportGuestWaits(double seconds) {
       }
     }
     if (!sleeps.empty()) REXLOG_WARN("ps4 sleeps per thread (10 s):{}", sleeps);
+    // [ps4 slim 19] Sleep(0) per thread: how often, and the time it cost in all.
+    std::string zero_sleeps;
+    uint64_t zero_total_ns = 0, zero_total = 0;
+    for (auto& slot : rex::frame_stats::g_ps4_sleep_slots) {
+      const uint32_t tid = slot.tid.load(std::memory_order_relaxed);
+      const uint64_t n = slot.zero_count.exchange(0, std::memory_order_relaxed);
+      const uint64_t ns = slot.zero_took_ns.exchange(0, std::memory_order_relaxed);
+      zero_total += n;
+      zero_total_ns += ns;
+      if (tid && n && ns >= 5000000) {
+        zero_sleeps += fmt::format(" tid {}: {}x, {:.0f} ms;", tid, n, ns / 1e6);
+      }
+    }
+    if (zero_total) {
+      REXLOG_WARN("ps4 Sleep(0) (10 s, {}): {} calls, {:.0f} ms in all;{}",
+                  REXCVAR_GET(ps4_zero_sleep_yield) && rex::frame_stats::Ps4AbA() ? "yield"
+                                                                               : "100 us nap",
+                  zero_total, zero_total_ns / 1e6, zero_sleeps);
+    }
     const uint64_t dropped = g_ps4_trace_dropped.exchange(0, std::memory_order_relaxed);
     if (dropped) REXLOG_WARN("ps4 wait-trace: {} waits not counted (table full)", dropped);
   }

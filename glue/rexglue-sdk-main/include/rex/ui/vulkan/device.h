@@ -319,6 +319,14 @@ class VulkanDevice {
     vulkan_instance()->functions().vkSetDebugUtilsObjectNameEXT(device(), &object_name_info);
   }
 
+#if REX_PLATFORM_PS4
+  // [ps4 slim 19] (vulkan_device.cpp) The thread holding a Vulkan queue lock
+  // now: its tid (0 = none), since when (steady ns) and where it took it.
+  static void Ps4NoteQueueAcquired(void* caller);
+  static void Ps4NoteQueueReleased();
+  static uint32_t Ps4QueueOwner(int64_t* since_ns, uintptr_t* caller);
+#endif
+
   struct Queue {
     // Host access to queues must be externally synchronized in Vulkan.
     std::recursive_mutex mutex;
@@ -328,13 +336,41 @@ class VulkanDevice {
 
     class Acquisition {
      public:
+#if REX_PLATFORM_PS4
+      // [ps4 slim 19] Which thread holds the queue, for the stall reports
+      // (log 030: the recorder blocked on this lock and the holder was unknown).
+      explicit Acquisition(Queue& queue) : lock_(queue.mutex), queue_(queue.queue) {
+        Ps4NoteQueueAcquired(__builtin_return_address(0));
+      }
+      Acquisition(Acquisition&& other) noexcept
+          : lock_(std::move(other.lock_)), queue_(other.queue_), noted_(other.noted_) {
+        other.noted_ = false;
+      }
+      Acquisition& operator=(Acquisition&& other) noexcept {
+        if (this != &other) {
+          if (noted_) Ps4NoteQueueReleased();
+          lock_ = std::move(other.lock_);
+          queue_ = other.queue_;
+          noted_ = other.noted_;
+          other.noted_ = false;
+        }
+        return *this;
+      }
+      ~Acquisition() {
+        if (noted_) Ps4NoteQueueReleased();
+      }
+#else
       explicit Acquisition(Queue& queue) : lock_(queue.mutex), queue_(queue.queue) {}
+#endif
 
       VkQueue queue() const { return queue_; }
 
      private:
       std::unique_lock<std::recursive_mutex> lock_;
       VkQueue queue_;
+#if REX_PLATFORM_PS4
+      bool noted_ = true;
+#endif
     };
 
     Acquisition Acquire() { return Acquisition(*this); }

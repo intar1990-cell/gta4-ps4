@@ -1,4 +1,4 @@
-# native-slim.toml - settings for the 'GTA IV (Slim tests 2-18b)' install on a base PS4 / PS4 Slim.
+# native-slim.toml - settings for the 'GTA IV (Slim tests 2-19)' install on a base PS4 / PS4 Slim.
 # Read only by the Slim test build; the official install keeps using native.toml.
 # Changes vs. the official native.toml (all aim at fewer draws per frame, the measured CPU limit):
 #   draw distance 0.5 -> 0.35, traffic/parked/ped/scenario densities 0.5 -> 0.35,
@@ -80,20 +80,25 @@ ps4_malloc_lock_spin_only = false
 ps4_global_lock_spin = true
 # Slim test 17's short waits made no difference: off.
 ps4_short_waits = false
-# Slim test 18: A/B per game start. Odd starts (1, 3, 5...) = variant A: test 18's
-# rewrites on. Even starts = variant B: all of them off (the test 17 behaviour).
+# A/B per game start. Odd starts (1, 3, 5...) = variant A: test 19's fix on (the game's
+# Sleep(0) yields). Even starts = variant B: the old 100 us nap. Test 18's rewrites stay on.
 # The count is kept in /data/LibertyRecomp/ps4_ab_count18.txt (delete it to start at 1).
-# Set ps4_ab_test = false to keep the rewrites on every start.
+# Set ps4_ab_test = false to use variant A on every start.
 ps4_ab_test = false
-# Slim test 18b: automatic benchmark. Stand outside in a street, press L3 + R3 and put
-# the controller down: the camera turns by itself, test 18's rewrites switch on (A) and
-# off (B) every minute, and after ps4_auto_bench_minutes it stops (two pulses).
+# Automatic benchmark. Stand outside in a street, press L3 + R3 and put the controller
+# down: the camera turns by itself, variant A and B switch every minute, and after
+# ps4_auto_bench_minutes it stops (two pulses).
 # Touching the right stick takes the camera over; L3 + R3 again stops early.
 ps4_auto_bench = true
-# 3 windows of one minute: A, B, A (A measured before and after B).
-ps4_auto_bench_minutes = 3
+# 5 windows of one minute: A, B, A, B, A.
+ps4_auto_bench_minutes = 5
 ps4_auto_bench_stick = 12000
-# Test 18's rewrites, each on its own (false = the old code, in both variants):
+# Slim test 19: the game's Sleep(0) yields as on the Xbox 360 (variant A) instead of a
+# 100 us nap that takes about 1 ms on the PS4 (variant B, the old behaviour).
+# false = the old nap in both variants.
+ps4_zero_sleep_yield = true
+# Test 18's rewrites, each on its own (false = the old code). Always on since test 19:
+# log 031 measured no difference, and all four give results identical to the game's.
 # the game's qsort natively (same algorithm, same order; ~16% of the main thread)
 ps4_native_qsort = true
 # the game's data decryption (AES) on the CPU's AES unit (~7% of the main thread)
@@ -102,8 +107,10 @@ ps4_native_aes = true
 ps4_native_atof = true
 # the game's object pool search natively (~4% of the main thread)
 ps4_native_pool_find = true
-# the render chain (game render thread, worker, recorder) on cores 0-3: one module, one L2
-ps4_renderer_one_module = true
+# the render chain (game render thread, worker, recorder) on cores 0-3: one module, one L2.
+# Off since log 030: the recorder needed 38.5 us per draw on one module and 37.5 us on the
+# normal cores, so no gain, and switching it moved three threads in the middle of the run.
+ps4_renderer_one_module = false
 # (Also in variant A, no switch of its own: the hand-derived game functions - car and
 # mouse camera, draw distance scan, streaming - multiply then add instead of libm's
 # software fma, ~20% of the job threads.) In both variants: one block of game code

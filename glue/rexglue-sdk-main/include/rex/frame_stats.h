@@ -29,6 +29,10 @@ inline std::atomic<bool> g_frame_generation_active{false};
 // rewrite then runs the old code. Each rewrite also has its own cvar.
 inline std::atomic<bool> g_ps4_t18{true};
 inline bool Ps4T18() { return g_ps4_t18.load(std::memory_order_relaxed); }
+// [ps4 slim 19] Variant A of the A/B test (per game start or the automatic
+// benchmark's minutes). Test 19: the game's Sleep(0) yields (A) or naps (B).
+inline std::atomic<bool> g_ps4_ab_a{true};
+inline bool Ps4AbA() { return g_ps4_ab_a.load(std::memory_order_relaxed); }
 // The guest's timed sleeps (KeDelayExecutionThread of 1 ms or more): how many,
 // and the time asked for against the time they took (PS4 audio line).
 inline std::atomic<uint64_t> g_guest_sleeps{0}, g_guest_sleep_requested_us{0},
@@ -39,10 +43,23 @@ inline std::atomic<uint64_t> g_guest_sleeps{0}, g_guest_sleep_requested_us{0},
 struct Ps4SleepSlot {
   std::atomic<uint32_t> tid{0};
   std::atomic<uint64_t> count{0}, asked_us{0}, took_us{0};
+  // [ps4 slim 19] The guest's zero-length sleeps (Sleep(0)): how many, how long.
+  std::atomic<uint64_t> zero_count{0}, zero_took_ns{0};
 };
 inline constexpr uint32_t kPs4SleepSlots = 64;
 inline Ps4SleepSlot g_ps4_sleep_slots[kPs4SleepSlots];
 inline thread_local int64_t t_ps4_last_wake_ns = 0;
+inline void NotePs4ZeroSleep(uint32_t tid, uint64_t took_ns) {
+  for (uint32_t i = 0; i < kPs4SleepSlots; ++i) {
+    Ps4SleepSlot& slot = g_ps4_sleep_slots[(tid + i) % kPs4SleepSlots];
+    uint32_t current = slot.tid.load(std::memory_order_relaxed);
+    if (current == 0 && slot.tid.compare_exchange_strong(current, tid)) current = tid;
+    if (current != tid) continue;
+    slot.zero_count.fetch_add(1, std::memory_order_relaxed);
+    slot.zero_took_ns.fetch_add(took_ns, std::memory_order_relaxed);
+    return;
+  }
+}
 inline void NotePs4Sleep(uint32_t tid, uint64_t asked_us, uint64_t took_us) {
   for (uint32_t i = 0; i < kPs4SleepSlots; ++i) {
     Ps4SleepSlot& slot = g_ps4_sleep_slots[(tid + i) % kPs4SleepSlots];

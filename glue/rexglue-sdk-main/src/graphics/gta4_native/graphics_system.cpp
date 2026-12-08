@@ -39972,6 +39972,18 @@ bool Gta4NativeGraphicsSystem::ClearGuestOutput(
                                    static_cast<unsigned long long>(
                                        (now - last_progress) / 1'000'000ull));
                       {
+                        // [ps4 slim 19] The thread holding the Vulkan queue.
+                        int64_t held_ns = 0;
+                        uintptr_t caller = 0;
+                        const uint32_t owner =
+                            rex::ui::vulkan::VulkanDevice::Ps4QueueOwner(&held_ns, &caller);
+                        std::fprintf(log,
+                                     "[PS4 gpu-stall] Vulkan queue: holder tid %u for %lld ms, "
+                                     "taken at %llx (0 = free)\n",
+                                     owner, static_cast<long long>(held_ns / 1000000),
+                                     static_cast<unsigned long long>(caller));
+                      }
+                      {
                         std::lock_guard<std::mutex> lock(ps4_frame_ring::mutex);
                         const uint32_t n = ps4_frame_ring::next;
                         if (n >= 2) ps4_frame_ring::Write(log, ps4_frame_ring::frames[n & 1], "stall-prev");

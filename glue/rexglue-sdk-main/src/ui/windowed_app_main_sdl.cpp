@@ -668,6 +668,9 @@ int main(int argc, char* argv[]) {
 #include <thread>
 #include <rex/frame_stats.h>
 #include <rex/ps5_diag.h>
+namespace rex::ui::vulkan {
+uint32_t Ps4VulkanQueueOwner(int64_t* since_ns, uintptr_t* caller);  // (vulkan_device.cpp)
+}
 REXCVAR_DEFINE_BOOL(ps4_cpu_sampler, true, "PS4",
                     "Sample where each thread spends its time (100 times a second) and log the "
                     "busiest code every 30 s");
@@ -794,9 +797,11 @@ static void Ps4Profiler() {
           variant = (count % 2) == 0 ? 1 : 0;
           REXLOG_WARN("ps4 A/B: game start {} -> variant {}", count, variant ? "B" : "A");
         }
-        // [ps4 slim 18] Variant B turns every test 18 rewrite off (each also has its own cvar).
-        rex::frame_stats::g_ps4_t18.store(variant == 0, std::memory_order_relaxed);
-        REXLOG_WARN("ps4 test 18 rewrites: {}", variant == 0 ? "on (variant A)" : "off (variant B)");
+        // [ps4 slim 19] Test 18's rewrites stay on (each has its own cvar); the
+        // A/B variant now switches test 19: the game's Sleep(0) yields (A) or naps (B).
+        rex::frame_stats::g_ps4_t18.store(true, std::memory_order_relaxed);
+        rex::frame_stats::g_ps4_ab_a.store(variant == 0, std::memory_order_relaxed);
+        REXLOG_WARN("ps4 test 19 Sleep(0): {}", variant == 0 ? "yield (variant A)" : "100 us nap (variant B)");
         const bool short_waits = REXCVAR_GET(ps4_short_waits);
         rex::thread::g_ps4_short_waits.store(short_waits, std::memory_order_relaxed);
         REXLOG_WARN("ps4 short waits: {}", short_waits ? "yield" : "1 ms naps");
@@ -839,7 +844,7 @@ static void Ps4Profiler() {
           if (auto_window >= std::max(2, int(REXCVAR_GET(ps4_auto_bench_minutes)))) {
             auto_stop_now = true;
           } else {
-            rex::frame_stats::g_ps4_t18.store(auto_window % 2 == 0, std::memory_order_relaxed);
+            rex::frame_stats::g_ps4_ab_a.store(auto_window % 2 == 0, std::memory_order_relaxed);
           }
         }
       }
@@ -863,7 +868,7 @@ static void Ps4Profiler() {
             for (auto& sum : auto_fps_sum) sum = 0.0;
             for (auto& n : auto_windows) n = 0;
             for (auto& h : auto_hitches) h = 0;
-            rex::frame_stats::g_ps4_t18.store(true, std::memory_order_relaxed);
+            rex::frame_stats::g_ps4_ab_a.store(true, std::memory_order_relaxed);
             rex::ps5diag::g_auto_bench_stick.store(REXCVAR_GET(ps4_auto_bench_stick),
                                                    std::memory_order_relaxed);
             rex::ps5diag::g_auto_bench_active.store(true, std::memory_order_relaxed);
@@ -894,11 +899,11 @@ static void Ps4Profiler() {
           if (auto_mode) {
             auto_mode = false;
             rex::ps5diag::g_auto_bench_active.store(false, std::memory_order_relaxed);
-            rex::frame_stats::g_ps4_t18.store(true, std::memory_order_relaxed);
+            rex::frame_stats::g_ps4_ab_a.store(variant == 0, std::memory_order_relaxed);
             const double a = auto_windows[0] ? auto_fps_sum[0] / auto_windows[0] : 0.0;
             const double b = auto_windows[1] ? auto_fps_sum[1] / auto_windows[1] : 0.0;
-            REXLOG_WARN("ps4 auto bench result: A (test 18 on) {:.1f} FPS over {} windows, {} "
-                        "hitches; B (off) {:.1f} FPS over {} windows, {} hitches; A - B = {:+.1f} "
+            REXLOG_WARN("ps4 auto bench result: A (Sleep(0) yields) {:.1f} FPS over {} windows, {} "
+                        "hitches; B (naps) {:.1f} FPS over {} windows, {} hitches; A - B = {:+.1f} "
                         "FPS ({}){}",
                         a, auto_windows[0], auto_hitches[0], b, auto_windows[1], auto_hitches[1],
                         a - b, b > 0 ? fmt::format("{:+.0f}%", (a / b - 1.0) * 100.0) : "-",
@@ -981,6 +986,18 @@ static void Ps4Profiler() {
         last_snapshot_ns = now_ns;
         REXLOG_WARN("ps4 freeze: no new frame for {} ms after frame {} (freeze {}, snapshot {}):",
                     gap_ms, frames, freezes_logged, snapshots_this_freeze);
+        {
+          // [ps4 slim 19] Who holds the Vulkan queue (log 030: the recorder
+          // waited for it, and the holder was not among the sampled threads).
+          int64_t held_ns = 0;
+          uintptr_t caller = 0;
+          const uint32_t owner = rex::ui::vulkan::Ps4VulkanQueueOwner(&held_ns, &caller);
+          REXLOG_WARN("ps4 freeze: Vulkan queue {} (this reporting thread is tid {})",
+                      owner ? fmt::format("held by tid {} for {} ms, taken at {:X}", owner,
+                                          held_ns / 1000000, uint64_t(caller))
+                            : std::string("free"),
+                      scePthreadGetthreadid());
+        }
         SampleAllThreads();
         REXLOG_WARN("ps4 freeze: snapshot done after {} ms", (NowNs() - now_ns) / 1000000);
       }

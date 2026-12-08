@@ -64,6 +64,9 @@ extern "C" int32_t scePthreadSetprio(pthread_t thread, int prio);
 // a little above the renderer's threads, with normal round-robin scheduling.
 // Slim logs: most hitches were the game's main thread waiting on its own
 // helper threads, which share their cores with the renderer.
+REXCVAR_DEFINE_BOOL(ps4_zero_sleep_yield, true, "PS4",
+                    "[ps4 slim 19] The game's Sleep(0) yields as on the 360 (variant A of the "
+                    "A/B test) instead of napping 100 us (~1 ms on the PS4).");
 REXCVAR_DEFINE_INT32(ps4_guest_raised_priority, 0, "PS4",
                      "PS4 priority for the game's above-normal threads (256 highest, 700 normal; "
                      "0 = leave every guest thread at the default)")
@@ -1262,11 +1265,29 @@ X_STATUS XThread::Delay(uint32_t processor_mode, uint32_t alertable, uint64_t in
     }
   } else {
     if (timeout_ms == 0) {
+#if REX_PLATFORM_PS4
+      // [ps4 slim 19] priority_ holds the guest's raw increment (0-2 for most
+      // game threads), but kBelowNormal is 8 off Windows, so nearly every
+      // Sleep(0) napped 100 us here - about 1 ms on the PS4 - where the 360
+      // only yields. Log 031: the thread the main thread waits ~11 ms per
+      // frame for spends most of its working time in these naps.
+      const int64_t zero_begin_ns = rex::frame_stats::NowNs();
+      if (REXCVAR_GET(ps4_zero_sleep_yield) && rex::frame_stats::Ps4AbA()) {
+        rex::thread::MaybeYield();
+      } else if (priority_ <= rex::thread::ThreadPriority::kBelowNormal) {
+        rex::thread::Sleep(std::chrono::microseconds(100));
+      } else {
+        rex::thread::MaybeYield();
+      }
+      rex::frame_stats::NotePs4ZeroSleep(uint32_t(scePthreadGetthreadid()),
+                                         uint64_t(rex::frame_stats::NowNs() - zero_begin_ns));
+#else
       if (priority_ <= rex::thread::ThreadPriority::kBelowNormal) {
         rex::thread::Sleep(std::chrono::microseconds(100));
       } else {
         rex::thread::MaybeYield();
       }
+#endif
     } else {
 #if REX_PLATFORM_PS4
       const int64_t sleep_begin_ns = rex::frame_stats::NowNs();

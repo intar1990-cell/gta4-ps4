@@ -11,6 +11,7 @@
 
 #include <cstdlib>
 #include <atomic>
+#include <chrono>
 #if defined(__ANDROID__)
 #include <android/log.h>
 #endif
@@ -62,6 +63,52 @@ REXCVAR_DEFINE_BOOL(vulkan_require_fill_mode_non_solid, !REX_PLATFORM_MAC, "UI/V
 namespace rex {
 namespace ui {
 namespace vulkan {
+
+#if REX_PLATFORM_PS4
+}  // namespace vulkan
+}  // namespace ui
+}  // namespace rex
+extern "C" int32_t scePthreadGetthreadid(void);
+namespace rex {
+namespace ui {
+namespace vulkan {
+namespace {
+std::atomic<uint32_t> g_ps4_queue_owner{0};
+std::atomic<int64_t> g_ps4_queue_owner_since_ns{0};
+std::atomic<uintptr_t> g_ps4_queue_owner_caller{0};
+thread_local uint32_t t_ps4_queue_depth = 0;
+int64_t Ps4QueueNowNs() {
+  return std::chrono::duration_cast<std::chrono::nanoseconds>(
+             std::chrono::steady_clock::now().time_since_epoch())
+      .count();
+}
+}  // namespace
+uint32_t Ps4VulkanQueueOwner(int64_t* since_ns, uintptr_t* caller);
+void VulkanDevice::Ps4NoteQueueAcquired(void* caller) {
+  if (t_ps4_queue_depth++ == 0) {
+    g_ps4_queue_owner_since_ns.store(Ps4QueueNowNs(), std::memory_order_relaxed);
+    g_ps4_queue_owner_caller.store(reinterpret_cast<uintptr_t>(caller), std::memory_order_relaxed);
+    g_ps4_queue_owner.store(uint32_t(scePthreadGetthreadid()), std::memory_order_release);
+  }
+}
+void VulkanDevice::Ps4NoteQueueReleased() {
+  if (t_ps4_queue_depth && --t_ps4_queue_depth == 0) {
+    g_ps4_queue_owner.store(0, std::memory_order_release);
+  }
+}
+uint32_t Ps4VulkanQueueOwner(int64_t* since_ns, uintptr_t* caller) {
+  return VulkanDevice::Ps4QueueOwner(since_ns, caller);
+}
+uint32_t VulkanDevice::Ps4QueueOwner(int64_t* since_ns, uintptr_t* caller) {
+  const uint32_t owner = g_ps4_queue_owner.load(std::memory_order_acquire);
+  if (since_ns) {
+    const int64_t since = g_ps4_queue_owner_since_ns.load(std::memory_order_relaxed);
+    *since_ns = owner && since ? Ps4QueueNowNs() - since : 0;
+  }
+  if (caller) *caller = owner ? g_ps4_queue_owner_caller.load(std::memory_order_relaxed) : 0;
+  return owner;
+}
+#endif
 
 #include "command_counters.inc"
 #if REX_PLATFORM_PS5

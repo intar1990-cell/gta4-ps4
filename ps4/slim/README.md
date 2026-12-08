@@ -186,3 +186,14 @@ All in variant A of `ps4_ab_test` (odd game starts, count in `/data/LibertyRecom
 ## Slim test 18b
 
 Test 18 plus an automatic benchmark (`ps4_auto_bench`): L3 + R3 starts it; while it runs the pad driver turns the camera (right stick X at `ps4_auto_bench_stick` whenever the player leaves the stick in its dead zone), and every 60 s test 18's rewrites switch between on (A) and off (B) through `g_ps4_t18`. Per window one `ps4 auto bench window` line (FPS and hitches over its last 50 s; the first 10 s settle, as the core layout follows within 10 s); after `ps4_auto_bench_minutes` windows it stops itself (two pulses) with a `ps4 auto bench result` line, A against B. One start instead of four.
+
+## Slim test 19
+
+Logs 030-031 (test 18b): the four rewrites verified identical on the console but gave no measurable gain (A - B about -1 ms per frame after correcting for draws per frame, standard error 2.4 ms). The game, not the recorder, sets the frame time: in every window the frame took longer than recording it, and hitches waited ~80 ms on the game's own threads against ~6 ms on the renderer. The main thread waits about half of each frame: ~12 ms on the three job threads, ~11 ms on one helper thread (context 82299490), ~4 ms on the render thread. That helper spends most of its working time in host `Sleep`: the game's `Sleep(0)` reaches `XThread::Delay(0)`, which naps 100 us when `priority_ <= ThreadPriority::kBelowNormal`; `priority_` holds the guest's raw increment (0-2) but `kBelowNormal` is 8 off Windows, so nearly every `Sleep(0)` napped, and a short nanosleep takes ~1 ms on the PS4.
+
+- `ps4_zero_sleep_yield` (default true): in variant A `Sleep(0)` yields (`sched_yield`), as on the 360; variant B keeps the nap.
+- The A/B variant (per start or per automatic benchmark minute) now switches test 19 through `g_ps4_ab_a`; test 18's rewrites stay on (`g_ps4_t18` always true).
+- `ps4 Sleep(0)` line every 10 s: calls and time per thread (threads with 5 ms or more).
+- The Vulkan queue lock records its holder (tid, since when, call site); the freeze snapshot and the GPU-stall exit report it (log 030: the recorder waited on this lock and the holder was not among the sampled threads).
+- `ps4_renderer_one_module = false` in the toml since log 030 (38.5 against 37.5 us per draw: no gain).
+- `ps4_auto_bench_minutes = 5` (A, B, A, B, A).
