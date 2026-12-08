@@ -205,3 +205,10 @@ Log 032 (test 19): Sleep(0) yielding gave 19.5 FPS against 15.8 (+24%), 51.4 aga
 - Variant A: back-to-back Sleep(0) calls (gaps under 200 us) yield for `ps4_zero_sleep_spin_us` (default 1000), then nap 100 us; variant B: always yield (test 19).
 - `gta4_frame_limit = 30` in the toml, to measure the headroom above 20.
 - Each benchmark window logs its audio silence; the result line sums it per variant.
+
+## Slim test 21
+
+Log 033 (test 19 build, test 20 toml): Sleep(0) yielding again ~11 ms per frame faster after correcting for draws. Two freezes (2.9 and 4.6 s): the Vulkan queue was held by tid 131855 (the process's first thread, the UI thread painting) at the `AcquireQueue` before `vkQueuePresentKHR` in `PaintAndPresentImpl`; the recorder waited on that lock in `RefreshGuestOutput`. Past ~6 s this is the GPU-stall exit (CE-34878-0). Log 034 (test 20): "nap after 1 ms" also slowed helper 82299490 (15.5 FPS against 22.3 for always-yield), audio good in A (0.2 s) and gappy in B (2.4 s in 50 s).
+
+- Sleep(0) variant A: threads whose routine (context word 0, read at thread start) is listed in `ps4_zero_sleep_nap_routines` (default `82902728`) nap; all others yield. Variant B: all yield.
+- `ps4_present_gpu_wait_unlocked` (default true): before `vkQueuePresentKHR`, wait for the paint submission's fence without the queue lock; a `ps4 slow present` line when the GPU wait or the present takes 100 ms or more.

@@ -162,6 +162,11 @@ VkResult CreatePs5DisplaySurface(const rex::ui::vulkan::VulkanInstance::Function
 }  // namespace
 #endif
 
+#if REX_PLATFORM_PS4
+REXCVAR_DEFINE_BOOL(ps4_present_gpu_wait_unlocked, true, "PS4",
+                    "[ps4 slim 21] Before presenting, wait for the paint's GPU work without "
+                    "holding the Vulkan queue lock (log 033: a present held it for seconds)");
+#endif
 REXCVAR_DEFINE_BOOL(present_render_pass_clear, true, "UI/Presenter",
                     "Clear render pass during presentation");
 
@@ -3161,6 +3166,20 @@ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_draw
   present_info.pImageIndices = &swapchain_image_index;
   present_info.pResults = nullptr;
   VkResult present_result;
+#if REX_PLATFORM_PS4
+  // [ps4 slim 21] Log 033: two freezes (2.9 and 4.6 s) were this thread
+  // inside vkQueuePresentKHR with the queue lock held, the recorder blocked
+  // on that lock. The PS4 present waits for the GPU (and the display) before
+  // it flips. Wait for this paint's GPU work here first, without the queue
+  // lock, so the recorder can keep submitting; then time the present itself.
+  const int64_t ps4_gpu_wait_begin_ns = rex::frame_stats::NowNs();
+  const bool ps4_paint_done_before =
+      paint_context_.submission_tracker.IsSubmissionComplete(current_paint_submission_index);
+  if (!ps4_paint_done_before && REXCVAR_GET(ps4_present_gpu_wait_unlocked)) {
+    paint_context_.submission_tracker.AwaitSubmissionCompletion(current_paint_submission_index);
+  }
+  const int64_t ps4_present_begin_ns = rex::frame_stats::NowNs();
+#endif
   const uint64_t paint_present_begin = rex::chrono::Clock::QueryHostTickCount();
   gpu_flight::Record("present.queue-begin", uint64_t(uintptr_t(paint_context_.swapchain)),
                      current_paint_submission_index, tv_trace_provenance.submitted_frame,
@@ -3170,6 +3189,22 @@ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_draw
         vulkan_device_->AcquireQueue(paint_context_.present_queue_family, 0);
     present_result = dfn.vkQueuePresentKHR(queue_acquisition.queue(), &present_info);
   }
+#if REX_PLATFORM_PS4
+  {
+    const int64_t ps4_present_end_ns = rex::frame_stats::NowNs();
+    const int64_t gpu_wait_ms = (ps4_present_begin_ns - ps4_gpu_wait_begin_ns) / 1000000;
+    const int64_t present_ms = (ps4_present_end_ns - ps4_present_begin_ns) / 1000000;
+    static uint32_t ps4_slow_present_logged = 0;
+    if ((gpu_wait_ms >= 100 || present_ms >= 100) && ps4_slow_present_logged < 60) {
+      ++ps4_slow_present_logged;
+      REXLOG_WARN("ps4 slow present: GPU wait {} ms ({}, queue lock {}), vkQueuePresentKHR {} ms "
+                  "with the lock held, result {}",
+                  gpu_wait_ms, ps4_paint_done_before ? "already done" : "waited",
+                  REXCVAR_GET(ps4_present_gpu_wait_unlocked) ? "free" : "not involved",
+                  present_ms, int32_t(present_result));
+    }
+  }
+#endif
 #if REX_PLATFORM_PS4
   static uint32_t ps4_present_submit_done_count = 0;
   static int32_t ps4_present_previous_allowed = -1;

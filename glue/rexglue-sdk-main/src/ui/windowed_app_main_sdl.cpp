@@ -803,7 +803,7 @@ static void Ps4Profiler() {
         // A/B variant now switches test 19: the game's Sleep(0) yields (A) or naps (B).
         rex::frame_stats::g_ps4_t18.store(true, std::memory_order_relaxed);
         rex::frame_stats::g_ps4_ab_a.store(variant == 0, std::memory_order_relaxed);
-        REXLOG_WARN("ps4 test 20 Sleep(0): {}", variant == 0 ? "yield, nap after a spin (variant A)"
+        REXLOG_WARN("ps4 test 21 Sleep(0): {}", variant == 0 ? "yield, nap in the listed routines (variant A)"
                                                              : "always yield (variant B)");
         const bool short_waits = REXCVAR_GET(ps4_short_waits);
         rex::thread::g_ps4_short_waits.store(short_waits, std::memory_order_relaxed);
@@ -914,7 +914,7 @@ static void Ps4Profiler() {
             rex::frame_stats::g_ps4_ab_a.store(variant == 0, std::memory_order_relaxed);
             const double a = auto_windows[0] ? auto_fps_sum[0] / auto_windows[0] : 0.0;
             const double b = auto_windows[1] ? auto_fps_sum[1] / auto_windows[1] : 0.0;
-            REXLOG_WARN("ps4 auto bench result: A (Sleep(0) yields, naps after a spin) {:.1f} FPS over {} windows, {} "
+            REXLOG_WARN("ps4 auto bench result: A (Sleep(0) naps only in the listed routines) {:.1f} FPS over {} windows, {} "
                         "hitches, {:.1f} s silence; B (always yields) {:.1f} FPS over {} windows, {} "
                         "hitches, {:.1f} s silence; A - B = {:+.1f} FPS ({}){}",
                         a, auto_windows[0], auto_hitches[0], auto_silence[0], b, auto_windows[1],

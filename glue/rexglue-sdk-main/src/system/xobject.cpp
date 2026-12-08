@@ -388,7 +388,7 @@ void Ps4ReportGuestWaits(double seconds) {
     if (zero_total) {
       REXLOG_WARN("ps4 Sleep(0) (10 s, {}): {} calls, {:.0f} ms in all;{}",
                   !REXCVAR_GET(ps4_zero_sleep_yield) ? "100 us nap"
-                  : rex::frame_stats::Ps4AbA()       ? "yield, nap after a spin"
+                  : rex::frame_stats::Ps4AbA()       ? "yield, nap in the listed routines"
                                                      : "yield",
                   zero_total, zero_total_ns / 1e6, zero_sleeps);
     }

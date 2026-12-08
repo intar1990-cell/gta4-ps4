@@ -430,6 +430,9 @@ class XThread : public XObject {
   std::unique_ptr<runtime::ThreadState> thread_state_;
 
   int32_t priority_ = 0;
+  // [ps4 slim 21] The routine a title's thread wrapper runs (context word 0),
+  // read at thread start: Sleep(0) naps only in the routines that spin on it.
+  uint32_t ps4_routine_ = 0;
 
 #if REX_PLATFORM_LINUX || REX_PLATFORM_MAC
   std::mutex suspend_mutex_;
