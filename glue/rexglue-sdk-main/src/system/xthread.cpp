@@ -67,6 +67,10 @@ extern "C" int32_t scePthreadSetprio(pthread_t thread, int prio);
 REXCVAR_DEFINE_BOOL(ps4_zero_sleep_yield, true, "PS4",
                     "[ps4 slim 19] The game's Sleep(0) yields as on the 360 (variant A of the "
                     "A/B test) instead of napping 100 us (~1 ms on the PS4).");
+REXCVAR_DEFINE_INT32(ps4_zero_sleep_spin_us, 1000, "PS4",
+                     "[ps4 slim 20] Variant A: back-to-back Sleep(0) calls yield for this long, "
+                     "then nap (0 = always yield)")
+    .range(0, 100000);
 REXCVAR_DEFINE_INT32(ps4_guest_raised_priority, 0, "PS4",
                      "PS4 priority for the game's above-normal threads (256 highest, 700 normal; "
                      "0 = leave every guest thread at the default)")
@@ -1271,16 +1275,27 @@ X_STATUS XThread::Delay(uint32_t processor_mode, uint32_t alertable, uint64_t in
       // Sleep(0) napped 100 us here - about 1 ms on the PS4 - where the 360
       // only yields. Log 031: the thread the main thread waits ~11 ms per
       // frame for spends most of its working time in these naps.
+      // [ps4 slim 20] Log 032: yielding made the frame 64 -> 51 ms, but one
+      // timed thread then spun (~100,000 yields per 10 s) on its last
+      // sub-millisecond before each tick, and the audio mixer fell behind.
+      // Variant A: a thread yields for its first ps4_zero_sleep_spin_us of
+      // back-to-back Sleep(0) calls, then naps; variant B: always yields.
+      static thread_local int64_t t_zero_last_end_ns = 0, t_zero_episode_ns = 0;
       const int64_t zero_begin_ns = rex::frame_stats::NowNs();
-      if (REXCVAR_GET(ps4_zero_sleep_yield) && rex::frame_stats::Ps4AbA()) {
+      if (zero_begin_ns - t_zero_last_end_ns > 200000) t_zero_episode_ns = zero_begin_ns;
+      const int32_t spin_us = REXCVAR_GET(ps4_zero_sleep_spin_us);
+      const bool nap_now = rex::frame_stats::Ps4AbA() && spin_us > 0 &&
+                           zero_begin_ns - t_zero_episode_ns >= int64_t(spin_us) * 1000;
+      if (REXCVAR_GET(ps4_zero_sleep_yield) && !nap_now) {
         rex::thread::MaybeYield();
-      } else if (priority_ <= rex::thread::ThreadPriority::kBelowNormal) {
+      } else if (nap_now || priority_ <= rex::thread::ThreadPriority::kBelowNormal) {
         rex::thread::Sleep(std::chrono::microseconds(100));
       } else {
         rex::thread::MaybeYield();
       }
+      t_zero_last_end_ns = rex::frame_stats::NowNs();
       rex::frame_stats::NotePs4ZeroSleep(uint32_t(scePthreadGetthreadid()),
-                                         uint64_t(rex::frame_stats::NowNs() - zero_begin_ns));
+                                         uint64_t(t_zero_last_end_ns - zero_begin_ns));
 #else
       if (priority_ <= rex::thread::ThreadPriority::kBelowNormal) {
         rex::thread::Sleep(std::chrono::microseconds(100));

@@ -774,6 +774,8 @@ static void Ps4Profiler() {
       static int64_t auto_window_start_ns = 0, auto_count_start_ns = 0;
       static uint64_t auto_count_start_frames = 0;
       static uint32_t auto_count_start_over100 = 0;
+      static uint64_t auto_count_start_silent = 0;
+      static double auto_silence[2] = {0, 0};
       static double auto_fps_sum[2] = {0, 0};
       static int auto_windows[2] = {0, 0};
       static uint32_t auto_hitches[2] = {0, 0};
@@ -801,7 +803,8 @@ static void Ps4Profiler() {
         // A/B variant now switches test 19: the game's Sleep(0) yields (A) or naps (B).
         rex::frame_stats::g_ps4_t18.store(true, std::memory_order_relaxed);
         rex::frame_stats::g_ps4_ab_a.store(variant == 0, std::memory_order_relaxed);
-        REXLOG_WARN("ps4 test 19 Sleep(0): {}", variant == 0 ? "yield (variant A)" : "100 us nap (variant B)");
+        REXLOG_WARN("ps4 test 20 Sleep(0): {}", variant == 0 ? "yield, nap after a spin (variant A)"
+                                                             : "always yield (variant B)");
         const bool short_waits = REXCVAR_GET(ps4_short_waits);
         rex::thread::g_ps4_short_waits.store(short_waits, std::memory_order_relaxed);
         REXLOG_WARN("ps4 short waits: {}", short_waits ? "yield" : "1 ms naps");
@@ -826,6 +829,8 @@ static void Ps4Profiler() {
           auto_count_start_ns = now_ns;
           auto_count_start_frames = frames;
           auto_count_start_over100 = over100;
+          auto_count_start_silent =
+              rex::ps5diag::g_audio_silent_frames_total.load(std::memory_order_relaxed);
         }
         if (in_window >= 60000000000ll) {
           const int v = auto_window % 2;  // 0: A, 1: B
@@ -835,9 +840,15 @@ static void Ps4Profiler() {
           auto_fps_sum[v] += wfps;
           auto_windows[v] += 1;
           auto_hitches[v] += whitches;
+          const double wsilence =
+              auto_count_start_ns
+                  ? double(rex::ps5diag::g_audio_silent_frames_total.load(std::memory_order_relaxed) -
+                           auto_count_start_silent) * 256.0 / 48000.0
+                  : 0.0;
+          auto_silence[v] += wsilence;
           REXLOG_WARN("ps4 auto bench window {} ({}): {:.1f} FPS over {:.0f} s, {} hitches over "
-                      "100 ms",
-                      auto_window + 1, v ? "B" : "A", wfps, secs, whitches);
+                      "100 ms, {:.1f} s of audio silence",
+                      auto_window + 1, v ? "B" : "A", wfps, secs, whitches, wsilence);
           ++auto_window;
           auto_window_start_ns = now_ns;
           auto_count_start_ns = 0;
@@ -868,6 +879,7 @@ static void Ps4Profiler() {
             for (auto& sum : auto_fps_sum) sum = 0.0;
             for (auto& n : auto_windows) n = 0;
             for (auto& h : auto_hitches) h = 0;
+            for (auto& a : auto_silence) a = 0.0;
             rex::frame_stats::g_ps4_ab_a.store(true, std::memory_order_relaxed);
             rex::ps5diag::g_auto_bench_stick.store(REXCVAR_GET(ps4_auto_bench_stick),
                                                    std::memory_order_relaxed);
@@ -902,10 +914,11 @@ static void Ps4Profiler() {
             rex::frame_stats::g_ps4_ab_a.store(variant == 0, std::memory_order_relaxed);
             const double a = auto_windows[0] ? auto_fps_sum[0] / auto_windows[0] : 0.0;
             const double b = auto_windows[1] ? auto_fps_sum[1] / auto_windows[1] : 0.0;
-            REXLOG_WARN("ps4 auto bench result: A (Sleep(0) yields) {:.1f} FPS over {} windows, {} "
-                        "hitches; B (naps) {:.1f} FPS over {} windows, {} hitches; A - B = {:+.1f} "
-                        "FPS ({}){}",
-                        a, auto_windows[0], auto_hitches[0], b, auto_windows[1], auto_hitches[1],
+            REXLOG_WARN("ps4 auto bench result: A (Sleep(0) yields, naps after a spin) {:.1f} FPS over {} windows, {} "
+                        "hitches, {:.1f} s silence; B (always yields) {:.1f} FPS over {} windows, {} "
+                        "hitches, {:.1f} s silence; A - B = {:+.1f} FPS ({}){}",
+                        a, auto_windows[0], auto_hitches[0], auto_silence[0], b, auto_windows[1],
+                        auto_hitches[1], auto_silence[1],
                         a - b, b > 0 ? fmt::format("{:+.0f}%", (a / b - 1.0) * 100.0) : "-",
                         auto_stop_now ? "" : " (stopped early by L3 + R3)");
           }

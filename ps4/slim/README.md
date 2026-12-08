@@ -197,3 +197,11 @@ Logs 030-031 (test 18b): the four rewrites verified identical on the console but
 - The Vulkan queue lock records its holder (tid, since when, call site); the freeze snapshot and the GPU-stall exit report it (log 030: the recorder waited on this lock and the holder was not among the sampled threads).
 - `ps4_renderer_one_module = false` in the toml since log 030 (38.5 against 37.5 us per draw: no gain).
 - `ps4_auto_bench_minutes = 5` (A, B, A, B, A).
+
+## Slim test 20
+
+Log 032 (test 19): Sleep(0) yielding gave 19.5 FPS against 15.8 (+24%), 51.4 against 64.0 ms per frame at a similar draw count (1292 against 1224), 7 hitches over 100 ms against 154; the main thread's wait on helper 82299490 fell from 17.2 ms per frame to near zero. In A frames sat at exactly 50 ms (the 20 FPS limit). Audio got worse in A: mixer callbacks averaged 5.7-6.3 ms against a 5.33 ms budget (5.2-5.5 in B), 16.4 s of silence in 5 minutes. One timed thread (context 82902728) sleeps until its next tick and calls Sleep(0) when under 1 ms remains; yielding turned that into a spin (~100,000 calls, ~4.5 s per 10 s).
+
+- Variant A: back-to-back Sleep(0) calls (gaps under 200 us) yield for `ps4_zero_sleep_spin_us` (default 1000), then nap 100 us; variant B: always yield (test 19).
+- `gta4_frame_limit = 30` in the toml, to measure the headroom above 20.
+- Each benchmark window logs its audio silence; the result line sums it per variant.
