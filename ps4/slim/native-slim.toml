@@ -90,7 +90,8 @@ ps4_ab_test = false
 # off (B) every minute, and after ps4_auto_bench_minutes it stops (two pulses).
 # Touching the right stick takes the camera over; L3 + R3 again stops early.
 ps4_auto_bench = true
-ps4_auto_bench_minutes = 8
+# 3 windows of one minute: A, B, A (A measured before and after B).
+ps4_auto_bench_minutes = 3
 ps4_auto_bench_stick = 12000
 # Test 18's rewrites, each on its own (false = the old code, in both variants):
 # the game's qsort natively (same algorithm, same order; ~16% of the main thread)
