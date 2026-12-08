@@ -28,6 +28,9 @@ namespace rex::ps5diag {
 // [ps4 slim] Holding L3 + R3 for a second starts or stops a benchmark
 // measurement (counted here, handled by the profiler thread).
 extern std::atomic<uint32_t> g_benchmark_toggles;
+// [ps4 slim 18b] Automatic benchmark (see windowed_app_main_sdl.cpp).
+extern std::atomic<bool> g_auto_bench_active;
+extern std::atomic<int32_t> g_auto_bench_stick;
 }
 
 namespace rex::input::ps4 {
@@ -278,6 +281,17 @@ X_RESULT PS4InputDriver::GetState(uint32_t user_index, X_INPUT_STATE* out_state)
   // [ps4 slim] The translation and the debug trace below no longer run with
   // the mutex held (the trace is a kernel debug print).
   TranslatePadState(pad, out_state->gamepad);
+  if (user_index == 0 && rex::ps5diag::g_auto_bench_active.load(std::memory_order_relaxed)) {
+    // [ps4 slim 18b] Automatic benchmark: turn the camera slowly, unless the
+    // player has the right stick out of its dead zone.
+    const int16_t rx = static_cast<int16_t>(out_state->gamepad.thumb_rx);
+    const int16_t ry = static_cast<int16_t>(out_state->gamepad.thumb_ry);
+    if (rx > -8000 && rx < 8000 && ry > -8000 && ry < 8000) {
+      out_state->gamepad.thumb_rx =
+          static_cast<int16_t>(rex::ps5diag::g_auto_bench_stick.load(std::memory_order_relaxed));
+      out_state->gamepad.thumb_ry = static_cast<int16_t>(0);
+    }
+  }
   if (user_index == 0) {
     // L3 + R3 held for a second: toggle the benchmark measurement; the light
     // bar turns green while it runs.
@@ -323,6 +337,19 @@ X_RESULT PS4InputDriver::GetState(uint32_t user_index, X_INPUT_STATE* out_state)
       held_since_ms = 0;
       toggled_this_hold = false;
     }
+    // [ps4 slim 18b] The automatic benchmark ended by itself: stop signal.
+    static bool auto_was_active = false;
+    const bool auto_active = rex::ps5diag::g_auto_bench_active.load(std::memory_order_relaxed);
+    if (auto_was_active && !auto_active && measuring) {
+      measuring = false;
+      scePadResetLightBar(handle);
+      vibration_steps.clear();
+      vibration_steps.push_back({now_ms, true});
+      vibration_steps.push_back({now_ms + 250, false});
+      vibration_steps.push_back({now_ms + 450, true});
+      vibration_steps.push_back({now_ms + 700, false});
+    }
+    auto_was_active = auto_active;
     while (!vibration_steps.empty() && vibration_steps.front().at_ms <= now_ms) {
       OrbisPadVibeParam vibe{};
       vibe.lgMotor = vibration_steps.front().on ? 200 : 0;

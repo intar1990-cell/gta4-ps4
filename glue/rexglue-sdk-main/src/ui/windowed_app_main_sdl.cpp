@@ -676,6 +676,8 @@ REXCVAR_DEFINE_BOOL(ps4_cpu_sampler, true, "PS4",
 // profile averages away: while one lasts, where every thread is.
 namespace rex::ps5diag {
 extern std::atomic<uint32_t> g_benchmark_toggles;
+extern std::atomic<bool> g_auto_bench_active;
+extern std::atomic<int32_t> g_auto_bench_stick;
 extern std::atomic<uint64_t> g_audio_gaps_total, g_audio_silent_frames_total;
 }  // namespace rex::ps5diag
 REXCVAR_DEFINE_BOOL(ps4_main_stack_on_freeze, false, "PS4",
@@ -687,6 +689,14 @@ REXCVAR_DEFINE_BOOL(ps4_slow_frame_report, false, "PS4",
 REXCVAR_DEFINE_INT32(ps4_freeze_snapshot_ms, 150, "PS4",
                      "ps4_freeze_snapshots: how long without a frame before the first snapshot (ms)")
     .range(100, 5000);
+REXCVAR_DEFINE_BOOL(ps4_auto_bench, true, "PS4",
+                    "Slim test 18b: L3 + R3 starts an automatic benchmark: the camera turns by "
+                    "itself and test 18's rewrites alternate on (A) and off (B) every minute");
+REXCVAR_DEFINE_INT32(ps4_auto_bench_minutes, 8, "PS4",
+                     "Slim test 18b: length of the automatic benchmark in one-minute windows");
+REXCVAR_DEFINE_INT32(ps4_auto_bench_stick, 12000, "PS4",
+                     "Slim test 18b: right stick X the automatic benchmark turns the camera with "
+                     "(0-32767; negative turns the other way)");
 REXCVAR_DEFINE_BOOL(ps4_ab_test, false, "PS4",
                     "Slim test 18: each game start alternates variant A (odd starts: test 18's "
                     "rewrites on) and B (even: all of them off); the count is kept in "
@@ -755,6 +765,16 @@ static void Ps4Profiler() {
       static int64_t max_gap_ns = 0;
       static double worst_second_fps = 1e9;
       static uint64_t start_gaps = 0, start_silent = 0;
+      // [ps4 slim 18b] Automatic benchmark state.
+      static bool auto_mode = false;
+      static int auto_window = 0;
+      static int64_t auto_window_start_ns = 0, auto_count_start_ns = 0;
+      static uint64_t auto_count_start_frames = 0;
+      static uint32_t auto_count_start_over100 = 0;
+      static double auto_fps_sum[2] = {0, 0};
+      static int auto_windows[2] = {0, 0};
+      static uint32_t auto_hitches[2] = {0, 0};
+      bool auto_stop_now = false;
       // [ps4 slim 17] A/B per game start (the route is ridden once per start).
       static int variant = -1;  // -1: not chosen, 0: A, 1: B
       if (variant < 0) {
@@ -793,7 +813,37 @@ static void Ps4Profiler() {
       const uint32_t toggles = rex::ps5diag::g_benchmark_toggles.load(std::memory_order_acquire);
       const uint64_t frames = rex::frame_stats::g_presents.load(std::memory_order_acquire);
       const int64_t now_ns = rex::frame_stats::NowNs();
-      if (toggles != seen_toggles) {
+      if (running && auto_mode) {
+        // [ps4 slim 18b] Windows of 60 s; the first 10 s of each settle (the
+        // core layout follows the switch within 10 s).
+        const int64_t in_window = now_ns - auto_window_start_ns;
+        if (!auto_count_start_ns && in_window >= 10000000000ll) {
+          auto_count_start_ns = now_ns;
+          auto_count_start_frames = frames;
+          auto_count_start_over100 = over100;
+        }
+        if (in_window >= 60000000000ll) {
+          const int v = auto_window % 2;  // 0: A, 1: B
+          const double secs = auto_count_start_ns ? double(now_ns - auto_count_start_ns) / 1e9 : 0;
+          const double wfps = secs > 0 ? double(frames - auto_count_start_frames) / secs : 0.0;
+          const uint32_t whitches = over100 - auto_count_start_over100;
+          auto_fps_sum[v] += wfps;
+          auto_windows[v] += 1;
+          auto_hitches[v] += whitches;
+          REXLOG_WARN("ps4 auto bench window {} ({}): {:.1f} FPS over {:.0f} s, {} hitches over "
+                      "100 ms",
+                      auto_window + 1, v ? "B" : "A", wfps, secs, whitches);
+          ++auto_window;
+          auto_window_start_ns = now_ns;
+          auto_count_start_ns = 0;
+          if (auto_window >= std::max(2, int(REXCVAR_GET(ps4_auto_bench_minutes)))) {
+            auto_stop_now = true;
+          } else {
+            rex::frame_stats::g_ps4_t18.store(auto_window % 2 == 0, std::memory_order_relaxed);
+          }
+        }
+      }
+      if (toggles != seen_toggles || auto_stop_now) {
         seen_toggles = toggles;
         if (!running) {
           running = true;
@@ -805,6 +855,22 @@ static void Ps4Profiler() {
           worst_second_fps = 1e9;
           start_gaps = rex::ps5diag::g_audio_gaps_total.load(std::memory_order_relaxed);
           start_silent = rex::ps5diag::g_audio_silent_frames_total.load(std::memory_order_relaxed);
+          if (REXCVAR_GET(ps4_auto_bench)) {
+            auto_mode = true;
+            auto_window = 0;
+            auto_window_start_ns = now_ns;
+            auto_count_start_ns = 0;
+            for (auto& sum : auto_fps_sum) sum = 0.0;
+            for (auto& n : auto_windows) n = 0;
+            for (auto& h : auto_hitches) h = 0;
+            rex::frame_stats::g_ps4_t18.store(true, std::memory_order_relaxed);
+            rex::ps5diag::g_auto_bench_stick.store(REXCVAR_GET(ps4_auto_bench_stick),
+                                                   std::memory_order_relaxed);
+            rex::ps5diag::g_auto_bench_active.store(true, std::memory_order_relaxed);
+            REXLOG_WARN("ps4 auto bench: start, {} one-minute windows, A first (the first 10 s of "
+                        "each window are not counted)",
+                        REXCVAR_GET(ps4_auto_bench_minutes));
+          }
           REXLOG_WARN("ps4 benchmark {}: started at frame {}; variant {} (global lock: {})", number,
                       frames,
                       REXCVAR_GET(ps4_ab_test) ? (variant == 1 ? "B" : "A") : "-",
@@ -825,6 +891,19 @@ static void Ps4Profiler() {
               worst_second_fps > 1e8 ? fps : worst_second_fps, over100,
               seconds > 0 ? over100 * 60.0 / seconds : 0.0, over300, max_gap_ns / 1e6, gaps,
               double(silent) * 256.0 / 48000.0);
+          if (auto_mode) {
+            auto_mode = false;
+            rex::ps5diag::g_auto_bench_active.store(false, std::memory_order_relaxed);
+            rex::frame_stats::g_ps4_t18.store(true, std::memory_order_relaxed);
+            const double a = auto_windows[0] ? auto_fps_sum[0] / auto_windows[0] : 0.0;
+            const double b = auto_windows[1] ? auto_fps_sum[1] / auto_windows[1] : 0.0;
+            REXLOG_WARN("ps4 auto bench result: A (test 18 on) {:.1f} FPS over {} windows, {} "
+                        "hitches; B (off) {:.1f} FPS over {} windows, {} hitches; A - B = {:+.1f} "
+                        "FPS ({}){}",
+                        a, auto_windows[0], auto_hitches[0], b, auto_windows[1], auto_hitches[1],
+                        a - b, b > 0 ? fmt::format("{:+.0f}%", (a / b - 1.0) * 100.0) : "-",
+                        auto_stop_now ? "" : " (stopped early by L3 + R3)");
+          }
         }
       }
       if (running) {

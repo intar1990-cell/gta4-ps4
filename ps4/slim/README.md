@@ -182,3 +182,7 @@ All in variant A of `ps4_ab_test` (odd game starts, count in `/data/LibertyRecom
 - `gta4_guest_fma.h`: `REX_GUEST_FMA` in the `*_guest.inc` files: multiply then add on the PS4 (variant B: `std::fma`).
 - `ps4_renderer_one_module`: the render chain on cores 0-3 (one Jaguar module, one L2).
 - Both variants: `gta4_recomp.40.cpp`'s guarded loads check the page inline (same result, no call per read).
+
+## Slim test 18b
+
+Test 18 plus an automatic benchmark (`ps4_auto_bench`): L3 + R3 starts it; while it runs the pad driver turns the camera (right stick X at `ps4_auto_bench_stick` whenever the player leaves the stick in its dead zone), and every 60 s test 18's rewrites switch between on (A) and off (B) through `g_ps4_t18`. Per window one `ps4 auto bench window` line (FPS and hitches over its last 50 s; the first 10 s settle, as the core layout follows within 10 s); after `ps4_auto_bench_minutes` windows it stops itself (two pulses) with a `ps4 auto bench result` line, A against B. One start instead of four.

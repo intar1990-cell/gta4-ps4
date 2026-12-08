@@ -1,4 +1,4 @@
-# native-slim.toml - settings for the 'GTA IV (Slim tests 2-18)' install on a base PS4 / PS4 Slim.
+# native-slim.toml - settings for the 'GTA IV (Slim tests 2-18b)' install on a base PS4 / PS4 Slim.
 # Read only by the Slim test build; the official install keeps using native.toml.
 # Changes vs. the official native.toml (all aim at fewer draws per frame, the measured CPU limit):
 #   draw distance 0.5 -> 0.35, traffic/parked/ped/scenario densities 0.5 -> 0.35,
@@ -84,7 +84,14 @@ ps4_short_waits = false
 # rewrites on. Even starts = variant B: all of them off (the test 17 behaviour).
 # The count is kept in /data/LibertyRecomp/ps4_ab_count18.txt (delete it to start at 1).
 # Set ps4_ab_test = false to keep the rewrites on every start.
-ps4_ab_test = true
+ps4_ab_test = false
+# Slim test 18b: automatic benchmark. Stand outside in a street, press L3 + R3 and put
+# the controller down: the camera turns by itself, test 18's rewrites switch on (A) and
+# off (B) every minute, and after ps4_auto_bench_minutes it stops (two pulses).
+# Touching the right stick takes the camera over; L3 + R3 again stops early.
+ps4_auto_bench = true
+ps4_auto_bench_minutes = 8
+ps4_auto_bench_stick = 12000
 # Test 18's rewrites, each on its own (false = the old code, in both variants):
 # the game's qsort natively (same algorithm, same order; ~16% of the main thread)
 ps4_native_qsort = true
