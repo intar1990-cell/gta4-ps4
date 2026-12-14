@@ -457,3 +457,13 @@ REX_HOOK_RAW(sub_82146690) {
   }
   ctx.r3.s64 = native;
 }
+
+// [ps4 slim 22] The audio position ring's producer: marks the calling thread
+// while it runs, so its Sleep(0) calls can wake the game's audio thread
+// (XThread::Delay). The function itself is untouched.
+REX_HOOK_RAW(sub_8290FD90) {
+  const bool before = rex::frame_stats::t_ps4_audio_ring_wait;
+  rex::frame_stats::t_ps4_audio_ring_wait = true;
+  __imp__sub_8290FD90(ctx, base);
+  rex::frame_stats::t_ps4_audio_ring_wait = before;
+}

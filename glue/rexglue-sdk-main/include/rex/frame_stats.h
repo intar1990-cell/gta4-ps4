@@ -31,6 +31,10 @@ inline std::atomic<bool> g_ps4_t18{true};
 inline bool Ps4T18() { return g_ps4_t18.load(std::memory_order_relaxed); }
 // [ps4 slim 19] Variant A of the A/B test (per game start or the automatic
 // benchmark's minutes). Test 19: the game's Sleep(0) yields (A) or naps (B).
+// [ps4 slim 22] Set while a guest thread is inside sub_8290FD90: the game's
+// audio position ring (3 slots) was full and it waits, with Sleep(0), for the
+// game's audio thread (routine 82902728) to take one in its next tick.
+inline thread_local bool t_ps4_audio_ring_wait = false;
 inline std::atomic<bool> g_ps4_ab_a{true};
 inline bool Ps4AbA() { return g_ps4_ab_a.load(std::memory_order_relaxed); }
 // The guest's timed sleeps (KeDelayExecutionThread of 1 ms or more): how many,

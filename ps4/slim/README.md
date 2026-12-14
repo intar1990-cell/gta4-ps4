@@ -212,3 +212,12 @@ Log 033 (test 19 build, test 20 toml): Sleep(0) yielding again ~11 ms per frame 
 
 - Sleep(0) variant A: threads whose routine (context word 0, read at thread start) is listed in `ps4_zero_sleep_nap_routines` (default `82902728`) nap; all others yield. Variant B: all yield.
 - `ps4_present_gpu_wait_unlocked` (default true): before `vkQueuePresentKHR`, wait for the paint submission's fence without the queue lock; a `ps4 slow present` line when the GPU wait or the present takes 100 ms or more.
+
+## Slim test 22
+
+Log 029 (test 21, 5 minutes): variant A (only the audio thread naps) 15.8 FPS with 0.0 s silence, variant B (all yield) 22.0 FPS with 2.1 and 0.8 s silence per minute. In A the helper (routine `82299490`) still spent 1.1 to 4.4 s per 10 s in Sleep(0) and the main thread waited 10.2 ms per frame for it: the helper waits in `sub_8290FD90` (the 3-slot audio position ring is full) for the audio thread's next tick, and every tick came one nap (~1.1 ms on the PS4) late. One freeze of 2.4 s: the UI thread held the Vulkan queue at the paint's `vkQueueSubmit`, not at the present, so test 21's present wait did not cover it; the UI thread was not in the snapshots.
+
+- Sleep(0) variant A: the routines of `ps4_zero_sleep_nap_routines` wait on a host event for at most `ps4_audio_kick_nap_us` (1000). A thread whose Sleep(0) runs inside `sub_8290FD90` (pass-through hook that sets a thread-local flag) or whose routine is in `ps4_zero_sleep_kick_routines` (`82299490`) wakes them and keeps them polling for `ps4_audio_kick_hot_us` (500; 0 = test 21's plain nap). 10 s line: `ps4 audio kick (10 s): ...`.
+- The PS4 UI thread is registered for the freeze snapshots only (`RegisterThreadForSnapshots`): not profiled, not moved between cores.
+- Package title "GTA IV Slim test 22", content ID `IV0000-LBTY00002_00-GTA4PS4SLIMTEST0`.
+- Benchmark: automatic A/B of 5 minutes, A = wake-up, B = all yield; frame limit 30.

@@ -76,6 +76,8 @@ struct ThreadEntry {
   int tid = 0;
   uintptr_t stack_top = 0;
   char what[24] = {};
+  // [ps4 slim 22] Only in the freeze snapshots: not profiled, not moved between cores.
+  bool snapshot_only = false;
   // filled by the signal handler
   std::atomic<int> done{0};
   uintptr_t rip = 0, rsp = 0;
@@ -373,7 +375,7 @@ void ProfileTick() {
   const int count = std::min(next_thread.load(), kThreads);
   for (int i = 0; i < count; ++i) {
     ThreadEntry& e = threads[i];
-    if (!e.used.load(std::memory_order_acquire) || e.want_stack.load()) continue;
+    if (!e.used.load(std::memory_order_acquire) || e.want_stack.load() || e.snapshot_only) continue;
     pthread_kill(e.pthread, SIGPROF);
   }
 }
@@ -526,6 +528,11 @@ void RegisterThread(const char* what) {
   e.used.store(true, std::memory_order_release);
 }
 
+void RegisterThreadForSnapshots(const char* what) {
+  RegisterThread(what);
+  if (my_entry) my_entry->snapshot_only = true;
+}
+
 void UnregisterThread() {
   ThreadEntry* e = my_entry;
   if (!e) return;
@@ -551,6 +558,7 @@ void KeepOtherThreadsOn(uint64_t mask, uintptr_t title_thread, uintptr_t main_th
     ThreadEntry& e = threads[i];
     if (!e.used.load(std::memory_order_acquire)) continue;
     if (!std::strcmp(e.what, "worker") || !std::strcmp(e.what, "recorder")) continue;
+    if (e.snapshot_only) continue;
     if (reinterpret_cast<uintptr_t>(e.pthread) == title_thread) continue;
     const bool main = main_thread && reinterpret_cast<uintptr_t>(e.pthread) == main_thread;
     const uint64_t want = main && main_mask ? main_mask : mask;
@@ -651,7 +659,7 @@ void ApplyPs4AudioCoreLayout() {
   int moved_audio = 0, moved_renderer = 0, moved_other = 0, failed = 0;
   for (int i = 0; i < count; ++i) {
     ThreadEntry& e = threads[i];
-    if (!e.used.load(std::memory_order_acquire)) continue;
+    if (!e.used.load(std::memory_order_acquire) || e.snapshot_only) continue;
     const bool renderer = !std::strcmp(e.what, "worker") || !std::strcmp(e.what, "recorder") ||
                           (title_thread && reinterpret_cast<uintptr_t>(e.pthread) == title_thread);
     // [ps4 slim] The worker hands each 5.3 ms sound frame to the mixing thread

@@ -51,6 +51,9 @@ const char* ObjectTypeName(uint32_t type);
 // words on its stack, and logs them relative to Anchor() so they can be
 // symbolized against the linked ELF offline.
 void RegisterThread(const char* what);
+// [ps4 slim 22] Like RegisterThread, but the thread only appears in the freeze
+// snapshots (the UI thread: log 029's freeze was it holding the Vulkan queue).
+void RegisterThreadForSnapshots(const char* what);
 // Before the calling thread exits: out of the samples and the CPU moves.
 void UnregisterThread();
 // [ps5 port] Keeps every registered thread except the renderer's (the

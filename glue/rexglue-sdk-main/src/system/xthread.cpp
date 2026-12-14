@@ -11,6 +11,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <mutex>
+#include <condition_variable>
 #include <cstdlib>
 #include <string>
 #include <atomic>
@@ -73,29 +75,62 @@ REXCVAR_DEFINE_BOOL(ps4_zero_sleep_yield, true, "PS4",
 REXCVAR_DEFINE_STRING(ps4_zero_sleep_nap_routines, "82902728", "PS4",
                       "[ps4 slim 21] Variant A: threads running these routines (hex, comma "
                       "separated) nap in Sleep(0); every other thread yields");
+REXCVAR_DEFINE_STRING(ps4_zero_sleep_kick_routines, "82299490", "PS4",
+                      "[ps4 slim 22] Variant A: Sleep(0) in threads running these routines wakes "
+                      "the napping routines (as does any thread inside sub_8290FD90)");
+REXCVAR_DEFINE_INT32(ps4_audio_kick_hot_us, 500, "PS4",
+                     "[ps4 slim 22] After a waiting thread's Sleep(0) the napping routines poll "
+                     "(yield) for this long instead of napping; 0 = test 21's plain nap")
+    .range(0, 20000);
+REXCVAR_DEFINE_INT32(ps4_audio_kick_nap_us, 1000, "PS4",
+                     "[ps4 slim 22] The longest the napping routines wait for a wake-up in one "
+                     "Sleep(0)")
+    .range(100, 20000);
 namespace {
-// The list parsed once (the toml is read before the game starts).
-bool Ps4ZeroSleepNapRoutine(uint32_t routine) {
-  static uint32_t list[16] = {};
-  static uint32_t count = [] {
-    uint32_t n = 0;
-    const std::string text = REXCVAR_GET(ps4_zero_sleep_nap_routines);
-    size_t i = 0;
-    while (i < text.size() && n < 16) {
-      while (i < text.size() && !std::isxdigit(static_cast<unsigned char>(text[i]))) ++i;
-      size_t j = i;
-      while (j < text.size() && std::isxdigit(static_cast<unsigned char>(text[j]))) ++j;
-      if (j > i) list[n++] = uint32_t(std::strtoul(text.substr(i, j - i).c_str(), nullptr, 16));
-      i = j;
+// Each list parsed once (the toml is read before the game starts).
+// which: 0 = ps4_zero_sleep_nap_routines, 1 = ps4_zero_sleep_kick_routines.
+bool Ps4ZeroSleepRoutine(uint32_t routine, int which) {
+  struct List {
+    uint32_t values[16] = {};
+    uint32_t count = 0;
+    explicit List(const std::string& text) {
+      size_t i = 0;
+      while (i < text.size() && count < 16) {
+        while (i < text.size() && !std::isxdigit(static_cast<unsigned char>(text[i]))) ++i;
+        size_t j = i;
+        while (j < text.size() && std::isxdigit(static_cast<unsigned char>(text[j]))) ++j;
+        if (j > i) values[count++] = uint32_t(std::strtoul(text.substr(i, j - i).c_str(), nullptr, 16));
+        i = j;
+      }
     }
-    return n;
-  }();
+  };
+  static const List nap(REXCVAR_GET(ps4_zero_sleep_nap_routines));
+  static const List kick(REXCVAR_GET(ps4_zero_sleep_kick_routines));
   if (!routine) return false;
-  for (uint32_t k = 0; k < count; ++k)
-    if (list[k] == routine) return true;
+  const List& list = which ? kick : nap;
+  for (uint32_t k = 0; k < list.count; ++k)
+    if (list.values[k] == routine) return true;
   return false;
 }
+struct Ps4Kick {
+  std::mutex mutex;
+  std::condition_variable condition;
+  bool kicked = false;  // (under mutex)
+  std::atomic<int> waiting{0};
+  std::atomic<int64_t> hot_until_ns{0};
+  std::atomic<uint64_t> kicks{0}, woken{0}, timeouts{0}, hot_polls{0};
+};
+Ps4Kick g_ps4_kick;
 }  // namespace
+namespace rex::system {
+// (xobject.cpp's 10 s report) kicks sent, naps ended by one, naps timed out, polls while hot.
+void Ps4AudioKickCounts(uint64_t out[4]) {
+  out[0] = g_ps4_kick.kicks.exchange(0, std::memory_order_relaxed);
+  out[1] = g_ps4_kick.woken.exchange(0, std::memory_order_relaxed);
+  out[2] = g_ps4_kick.timeouts.exchange(0, std::memory_order_relaxed);
+  out[3] = g_ps4_kick.hot_polls.exchange(0, std::memory_order_relaxed);
+}
+}  // namespace rex::system
 REXCVAR_DEFINE_INT32(ps4_guest_raised_priority, 0, "PS4",
                      "PS4 priority for the game's above-normal threads (256 highest, 700 normal; "
                      "0 = leave every guest thread at the default)")
@@ -1308,10 +1343,54 @@ X_STATUS XThread::Delay(uint32_t processor_mode, uint32_t alertable, uint64_t in
       // thread waits for (routine 82299490) back to the old speed. Variant A:
       // only the routines in ps4_zero_sleep_nap_routines nap; variant B:
       // every thread yields.
+      // [ps4 slim 22] Log 029 (test 21): with only the audio thread napping
+      // the helper (routine 82299490) still waited 2-4 s per 10 s: it waits
+      // in sub_8290FD90 for the audio thread's next tick, and each tick came
+      // a ~1.1 ms nap late. Variant A now: the audio thread's Sleep(0) waits
+      // on an event (at most ps4_audio_kick_nap_us); a thread waiting on it
+      // (in sub_8290FD90, or a routine of ps4_zero_sleep_kick_routines) wakes
+      // it at once and keeps it polling for ps4_audio_kick_hot_us after its
+      // last Sleep(0). Variant B: every thread yields (test 19).
       static thread_local int64_t t_zero_last_end_ns = 0;
       const int64_t zero_begin_ns = rex::frame_stats::NowNs();
-      const bool nap_now = rex::frame_stats::Ps4AbA() && Ps4ZeroSleepNapRoutine(ps4_routine_);
-      if (REXCVAR_GET(ps4_zero_sleep_yield) && !nap_now) {
+      const bool variant_a = rex::frame_stats::Ps4AbA();
+      const bool nap_now = variant_a && Ps4ZeroSleepRoutine(ps4_routine_, 0);
+      const int32_t hot_us = REXCVAR_GET(ps4_audio_kick_hot_us);
+      if (variant_a && hot_us > 0 && !nap_now &&
+          (rex::frame_stats::t_ps4_audio_ring_wait || Ps4ZeroSleepRoutine(ps4_routine_, 1))) {
+        g_ps4_kick.hot_until_ns.store(zero_begin_ns + int64_t(hot_us) * 1000,
+                                      std::memory_order_seq_cst);
+        if (g_ps4_kick.waiting.load(std::memory_order_seq_cst)) {
+          {
+            std::lock_guard<std::mutex> lock(g_ps4_kick.mutex);
+            g_ps4_kick.kicked = true;
+          }
+          g_ps4_kick.condition.notify_one();
+          g_ps4_kick.kicks.fetch_add(1, std::memory_order_relaxed);
+        }
+      }
+      if (nap_now && hot_us > 0) {
+        if (zero_begin_ns < g_ps4_kick.hot_until_ns.load(std::memory_order_seq_cst)) {
+          rex::thread::MaybeYield();
+          g_ps4_kick.hot_polls.fetch_add(1, std::memory_order_relaxed);
+        } else {
+          g_ps4_kick.waiting.store(1, std::memory_order_seq_cst);
+          bool woken = false;
+          {
+            std::unique_lock<std::mutex> lock(g_ps4_kick.mutex);
+            if (!g_ps4_kick.kicked &&
+                rex::frame_stats::NowNs() >= g_ps4_kick.hot_until_ns.load(std::memory_order_seq_cst)) {
+              g_ps4_kick.condition.wait_for(
+                  lock, std::chrono::microseconds(REXCVAR_GET(ps4_audio_kick_nap_us)),
+                  [] { return g_ps4_kick.kicked; });
+            }
+            woken = g_ps4_kick.kicked;
+            g_ps4_kick.kicked = false;
+          }
+          g_ps4_kick.waiting.store(0, std::memory_order_seq_cst);
+          (woken ? g_ps4_kick.woken : g_ps4_kick.timeouts).fetch_add(1, std::memory_order_relaxed);
+        }
+      } else if (REXCVAR_GET(ps4_zero_sleep_yield) && !nap_now) {
         rex::thread::MaybeYield();
       } else if (nap_now || priority_ <= rex::thread::ThreadPriority::kBelowNormal) {
         rex::thread::Sleep(std::chrono::microseconds(100));

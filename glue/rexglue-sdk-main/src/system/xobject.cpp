@@ -110,6 +110,9 @@ REXCVAR_DEFINE_BOOL(ps4_wait_trace, false, "PS4",
                     "Every 10 s: what the game's render and main threads waited on, and which "
                     "thread (profiler tid) and game code signalled it");
 REXCVAR_DECLARE(bool, ps4_zero_sleep_yield);  // (xthread.cpp)
+namespace rex::system {
+void Ps4AudioKickCounts(uint64_t out[4]);  // (xthread.cpp)
+}
 namespace {
 // [ps4 port] Where the game's render thread and main thread wait, and for how
 // long, by the guest code that waits (its LR) and the object's type: summed
@@ -388,9 +391,18 @@ void Ps4ReportGuestWaits(double seconds) {
     if (zero_total) {
       REXLOG_WARN("ps4 Sleep(0) (10 s, {}): {} calls, {:.0f} ms in all;{}",
                   !REXCVAR_GET(ps4_zero_sleep_yield) ? "100 us nap"
-                  : rex::frame_stats::Ps4AbA()       ? "yield, nap in the listed routines"
+                  : rex::frame_stats::Ps4AbA()       ? "audio thread naps until woken"
                                                      : "yield",
                   zero_total, zero_total_ns / 1e6, zero_sleeps);
+    }
+    {
+      uint64_t kick[4];
+      Ps4AudioKickCounts(kick);
+      if (kick[0] | kick[1] | kick[2] | kick[3]) {
+        REXLOG_WARN("ps4 audio kick (10 s): {} wake-ups sent, audio thread naps: {} woken early, {} "
+                    "timed out; {} polls while hot",
+                    kick[0], kick[1], kick[2], kick[3]);
+      }
     }
     const uint64_t dropped = g_ps4_trace_dropped.exchange(0, std::memory_order_relaxed);
     if (dropped) REXLOG_WARN("ps4 wait-trace: {} waits not counted (table full)", dropped);

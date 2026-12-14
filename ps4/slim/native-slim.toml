@@ -81,8 +81,8 @@ ps4_global_lock_spin = true
 # Slim test 17's short waits made no difference: off.
 ps4_short_waits = false
 # A/B per game start. Odd starts (1, 3, 5...) = variant A: the game's Sleep(0) yields, except
-# in the routines of ps4_zero_sleep_nap_routines, which nap (test 21). Even starts = variant B:
-# every thread yields (test 19). Test 18's rewrites stay on.
+# in the routines of ps4_zero_sleep_nap_routines, which nap until woken (test 22). Even starts
+# = variant B: every thread yields (test 19). Test 18's rewrites stay on.
 # The count is kept in /data/LibertyRecomp/ps4_ab_count18.txt (delete it to start at 1).
 # Set ps4_ab_test = false to use variant A on every start.
 ps4_ab_test = false
@@ -103,6 +103,18 @@ ps4_zero_sleep_yield = true
 # "nap after 1 ms" rule also slowed the helper the main thread waits for (log 034: 15.5
 # against 22.3 FPS), so only this routine naps now. Empty = every thread yields.
 ps4_zero_sleep_nap_routines = "82902728"
+# Slim test 22, variant A: the nap of the routines above ends at once when another thread
+# waits for them. Log 029 (test 21): with a plain nap the sound was clean (0.0 s silence)
+# but the game was slow (15.8 against 22.0 FPS), because the helper the main thread waits
+# for itself waits for the audio thread's next tick, and each tick came a nap (~1.1 ms) late.
+# A thread wakes the audio thread with its Sleep(0) when it is inside the game's audio ring
+# function (sub_8290FD90) or runs one of these routines:
+ps4_zero_sleep_kick_routines = "82299490"
+# After such a Sleep(0) the audio thread keeps polling (yielding) this long, in microseconds,
+# instead of napping again. 0 = test 21's plain nap (no wake-ups).
+ps4_audio_kick_hot_us = 500
+# The longest one nap of the audio thread lasts without a wake-up, in microseconds.
+ps4_audio_kick_nap_us = 1000
 # Slim test 21: before presenting, wait for the GPU without holding the Vulkan queue lock
 # (log 033: a present held it 2.9 and 4.6 s and the recorder had to wait; over ~6 s that
 # is the CE-34878-0 exit). false = the old way.
