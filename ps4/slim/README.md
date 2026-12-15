@@ -238,3 +238,11 @@ Log 031 (test 23): A (hot 150 us) 19.1 FPS, 1.3 s silence in 3 minutes; B (500) 
 - `ps4_ui_idle_repaint` (default true; false in the toml): the PS4-only "repaint while any dialog exists" request in `ImGuiDrawer::Draw` is made only while something of the UI is visible or interactive. Otherwise the next paint comes with the game's next frame.
 - `ps4_ab_b_idle_repaint` (true in the toml): variant B keeps the old repainting. Both variants use hot 150 us.
 - Shadows back on (`gta4_native_shadow_min_indices = 300`). Package title "GTA IV Slim test 24".
+
+## Slim test 25
+
+Log 033 (test 24): A 19.6 FPS, B 18.9; the driver log still counted ~50 presents a second in both variants, so the A/B says nothing. `ImGuiDialog::WantsContinuousRepaint()` is true by default and the generic request in `ImGuiDrawer::Draw` kept the UI repainting; test 24 only gated the PS4-only request.
+
+- The generic continuous-repaint request follows the same rule on PS4: with `ps4_ui_idle_repaint` off it is made only while something of the UI is visible or interactive (or in variant B with `ps4_ab_b_idle_repaint`).
+- Log line every 10 s: `ps4 ui draws (10 s): N draws; of them ... visible, ... interactive, ... queued input`.
+- Package title "GTA IV Slim test 25". The toml is unchanged from test 24.

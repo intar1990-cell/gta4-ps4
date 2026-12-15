@@ -613,7 +613,40 @@ void ImGuiDrawer::Draw(UIDrawContext& ui_draw_context) {
     presenter_->RequestUIPaintFromUIThread();
   }
 
-  if (std::any_of(dialogs_.begin(), dialogs_.end(),
+#if REX_PLATFORM_PS4
+  {
+    // [ps4 slim 25] Every 10 s: how often the UI was drawn and why it asked
+    // to be drawn again.
+    static int64_t report_ns = 0;
+    static uint32_t draws = 0, visible = 0, interactive = 0, queued = 0;
+    ++draws;
+    visible += visible_ui_last_frame_;
+    interactive += ps4_interactive;
+    queued += internal_state_ && !internal_state_->InputEventsQueue.empty();
+    const int64_t now_ns = rex::frame_stats::NowNs();
+    if (!report_ns) report_ns = now_ns;
+    if (now_ns - report_ns >= 10'000'000'000ll) {
+      REXLOG_WARN("ps4 ui draws (10 s): {} draws; of them {} with something visible, {} "
+                  "interactive, {} with queued input; {} dialogs; variant {}",
+                  draws, visible, interactive, queued, dialogs_.size(),
+                  rex::frame_stats::Ps4AbA() ? "A" : "B");
+      report_ns = now_ns;
+      draws = visible = interactive = queued = 0;
+    }
+  }
+  // [ps4 slim 25] Log 033 (test 24): still ~50 presents a second, because
+  // every dialog wants continuous repaint by default and this request is not
+  // PS4-only. The same rule as below: with ps4_ui_idle_repaint off, repaint
+  // on the display's clock only while something is visible or interactive.
+  const bool ps4_repaint_now =
+      REXCVAR_GET(ps4_ui_idle_repaint) ||
+      (!rex::frame_stats::Ps4AbA() && REXCVAR_GET(ps4_ab_b_idle_repaint)) || ps4_interactive ||
+      visible_ui_last_frame_;
+#else
+  const bool ps4_repaint_now = true;
+#endif
+  if (ps4_repaint_now &&
+      std::any_of(dialogs_.begin(), dialogs_.end(),
                   [](const ImGuiDialog* dialog) { return dialog->WantsContinuousRepaint(); })) {
     // Only visible animation / active interaction needs a continuous repaint. In detached mode
     // there is no presenter; the app drives repaint via its own present loop.
