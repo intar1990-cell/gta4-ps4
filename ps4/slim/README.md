@@ -221,3 +221,12 @@ Log 029 (test 21, 5 minutes): variant A (only the audio thread naps) 15.8 FPS wi
 - The PS4 UI thread is registered for the freeze snapshots only (`RegisterThreadForSnapshots`): not profiled, not moved between cores.
 - Package title "GTA IV Slim test 22", content ID `IV0000-LBTY00002_00-GTA4PS4SLIMTEST0`.
 - Benchmark: automatic A/B of 5 minutes, A = wake-up, B = all yield; frame limit 30.
+
+## Slim test 23
+
+Log 030 (test 22, 5 minutes): A (wake-up) 19.1 FPS, B (all yield) 19.6 FPS at about 1600 draws per frame; silence per minute A 0.2 / 1.4 / 0.0 s, B 2.2 / 1.0 s. Wake-ups arrive (about 98% of those sent end a nap); the main thread waits about 2 ms per frame for the helper (10.2 in test 21). The audio thread still polls 20,000 to 36,000 times per 10 s during the 500 us hot time. The run ended 1.7 s after the benchmark in the known freeze: UI thread holding the Vulkan queue at the paint's `vkQueueSubmit` for 5.2 s, so `ps4_gpu_stall_exit_ms` (5000) closed the game. The UI thread did not answer the snapshot signal.
+
+- `ps4_audio_kick_hot_us_b` (default 0): above 0, variant B uses the wake-up too with this polling time. Benchmark: A = 150, B = 500.
+- `ps4_gpu_stall_exit_ms = 20000` in the toml (was the default 5000).
+- `ps4_driver_log` (default false, true in the toml): `MESA_LOG_FILE=/data/LibertyRecomp/logs/radv-driver.log` before Vulkan starts.
+- Package title "GTA IV Slim test 23".

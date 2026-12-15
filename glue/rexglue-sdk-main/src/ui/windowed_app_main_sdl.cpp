@@ -803,7 +803,7 @@ static void Ps4Profiler() {
         // A/B variant now switches test 19: the game's Sleep(0) yields (A) or naps (B).
         rex::frame_stats::g_ps4_t18.store(true, std::memory_order_relaxed);
         rex::frame_stats::g_ps4_ab_a.store(variant == 0, std::memory_order_relaxed);
-        REXLOG_WARN("ps4 test 22 Sleep(0): {}", variant == 0 ? "audio thread naps until woken (variant A)"
+        REXLOG_WARN("ps4 test 23 Sleep(0): {}", variant == 0 ? "audio wake-up, polling time A (variant A)"
                                                              : "always yield (variant B)");
         const bool short_waits = REXCVAR_GET(ps4_short_waits);
         rex::thread::g_ps4_short_waits.store(short_waits, std::memory_order_relaxed);
@@ -914,8 +914,8 @@ static void Ps4Profiler() {
             rex::frame_stats::g_ps4_ab_a.store(variant == 0, std::memory_order_relaxed);
             const double a = auto_windows[0] ? auto_fps_sum[0] / auto_windows[0] : 0.0;
             const double b = auto_windows[1] ? auto_fps_sum[1] / auto_windows[1] : 0.0;
-            REXLOG_WARN("ps4 auto bench result: A (audio thread naps until woken) {:.1f} FPS over {} windows, {} "
-                        "hitches, {:.1f} s silence; B (always yields) {:.1f} FPS over {} windows, {} "
+            REXLOG_WARN("ps4 auto bench result: A (audio wake-up, ps4_audio_kick_hot_us) {:.1f} FPS over {} windows, {} "
+                        "hitches, {:.1f} s silence; B (ps4_audio_kick_hot_us_b, 0 = all yield) {:.1f} FPS over {} windows, {} "
                         "hitches, {:.1f} s silence; A - B = {:+.1f} FPS ({}){}",
                         a, auto_windows[0], auto_hitches[0], auto_silence[0], b, auto_windows[1],
                         auto_hitches[1], auto_silence[1],

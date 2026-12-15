@@ -82,6 +82,10 @@ REXCVAR_DEFINE_INT32(ps4_audio_kick_hot_us, 500, "PS4",
                      "[ps4 slim 22] After a waiting thread's Sleep(0) the napping routines poll "
                      "(yield) for this long instead of napping; 0 = test 21's plain nap")
     .range(0, 20000);
+REXCVAR_DEFINE_INT32(ps4_audio_kick_hot_us_b, 0, "PS4",
+                     "[ps4 slim 23] Variant B: above 0 it also uses the wake-up, with this "
+                     "polling time; 0 = every thread yields in variant B (test 19)")
+    .range(0, 20000);
 REXCVAR_DEFINE_INT32(ps4_audio_kick_nap_us, 1000, "PS4",
                      "[ps4 slim 22] The longest the napping routines wait for a wake-up in one "
                      "Sleep(0)")
@@ -1353,9 +1357,12 @@ X_STATUS XThread::Delay(uint32_t processor_mode, uint32_t alertable, uint64_t in
       // last Sleep(0). Variant B: every thread yields (test 19).
       static thread_local int64_t t_zero_last_end_ns = 0;
       const int64_t zero_begin_ns = rex::frame_stats::NowNs();
-      const bool variant_a = rex::frame_stats::Ps4AbA();
+      // [ps4 slim 23] Variant B can use the wake-up too, with its own polling time.
+      const int32_t hot_us_b = REXCVAR_GET(ps4_audio_kick_hot_us_b);
+      const bool variant_a = rex::frame_stats::Ps4AbA() || hot_us_b > 0;
       const bool nap_now = variant_a && Ps4ZeroSleepRoutine(ps4_routine_, 0);
-      const int32_t hot_us = REXCVAR_GET(ps4_audio_kick_hot_us);
+      const int32_t hot_us =
+          rex::frame_stats::Ps4AbA() ? REXCVAR_GET(ps4_audio_kick_hot_us) : hot_us_b;
       if (variant_a && hot_us > 0 && !nap_now &&
           (rex::frame_stats::t_ps4_audio_ring_wait || Ps4ZeroSleepRoutine(ps4_routine_, 1))) {
         g_ps4_kick.hot_until_ns.store(zero_begin_ns + int64_t(hot_us) * 1000,

@@ -24,6 +24,9 @@
 #include <orbis/libkernel.h>
 #endif
 
+REXCVAR_DEFINE_BOOL(ps4_driver_log, false, "PS4",
+                    "[ps4 slim 23] Write the GPU driver's messages to "
+                    "/data/LibertyRecomp/logs/radv-driver.log");
 REXCVAR_DEFINE_BOOL(vulkan_validation_enabled, false, "UI/Vulkan",
                     "Enable Vulkan validation layers")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
@@ -80,6 +83,12 @@ std::unique_ptr<VulkanProvider> VulkanProvider::Create(const bool with_gpu_emula
   if (const uint32_t arena_mib = REXCVAR_GET(ps4_gpu_arena_mib)) {
     setenv("ORBIS_ARENA_MIB", std::to_string(arena_mib).c_str(), 1);
     Ps4VulkanInitTrace("arena-mib", arena_mib);
+  }
+  // [ps4 slim 23] The driver's own messages (its "fence slot ... is a hang"
+  // report among them) go to stderr, which is lost on the console.
+  if (REXCVAR_GET(ps4_driver_log)) {
+    setenv("MESA_LOG_FILE", "/data/LibertyRecomp/logs/radv-driver.log", 1);
+    Ps4VulkanInitTrace("driver-log", 1);
   }
 #endif
   std::unique_ptr<VulkanProvider> provider(new VulkanProvider());
