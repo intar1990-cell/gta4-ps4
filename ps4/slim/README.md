@@ -254,3 +254,11 @@ Log 034 (test 25): `ps4 ui draws`: 480 to 510 draws per 10 s in both variants, e
 - Repaint rule without "visible": with `ps4_ui_idle_repaint` off, the UI repaints on the display's clock only while an interactive window is up (or in variant B with `ps4_ab_b_idle_repaint`).
 - `rex::frame_stats::Ps4UiStage`: the UI thread marks its step in a paint (ui-tick-wait, paint-setup, acquire-image, submit-queue-lock, submit, after-submit, present-gpu-wait, present-queue-lock, present, after-present). The watchdog logs `ps4 ui stall: the UI thread has been in '<step>' for N ms` after 1 s, with the Vulkan queue holder, and `... ended after N ms`.
 - Package title "GTA IV Slim test 26".
+
+## Slim test 27
+
+Log 035 (test 26): the repaint rule works: `ps4 ui draws` ~200 per 10 s in A against ~490 in B, the driver counts 100 to 148 presents per 5 s in A against ~250 in B. No speed gain: 3.43 to 3.48 ms per 100 draws in A, 3.39 to 3.40 in B (A 19.7 FPS, B 18.9: A saw fewer draws); recorder "outside" 2.2 against 2.8 ms. Two freezes, both with `ps4 ui stall: the UI thread has been in 'submit'` (the paint's vkQueueSubmit, queue lock held): 7.1 s at 13:24:47 and 17.8 s at 13:25:28; the recorder waited in publish-frame for the same time; the driver log has no message for either (no fence-slot report).
+
+- `ps4_driver_watchdog_s` (toml 2): `ORBIS_WATCHDOG`. `ps4_driver_trace` (toml true): `ORBIS_DRM_TRACE`.
+- toml: `ps4_gpu_stall_exit_ms = 60000`; `ps4_ab_b_idle_repaint = false` (both variants present with the game's frames); benchmark A = hot 150 us, B = 1 us.
+- Package title "GTA IV Slim test 27".

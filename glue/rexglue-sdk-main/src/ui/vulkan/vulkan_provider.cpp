@@ -27,6 +27,13 @@
 REXCVAR_DEFINE_BOOL(ps4_driver_log, false, "PS4",
                     "[ps4 slim 23] Write the GPU driver's messages to "
                     "/data/LibertyRecomp/logs/radv-driver.log");
+REXCVAR_DEFINE_INT32(ps4_driver_watchdog_s, 0, "PS4",
+                     "[ps4 slim 27] The GPU driver's own watchdog: every N seconds it writes who "
+                     "holds its locks and whether anything progressed (0 = off)")
+    .range(0, 60);
+REXCVAR_DEFINE_BOOL(ps4_driver_trace, false, "PS4",
+                    "[ps4 slim 27] The GPU driver's submit samples (time in Sony's submit call "
+                    "and in its slot throttle) in its log");
 REXCVAR_DEFINE_BOOL(vulkan_validation_enabled, false, "UI/Vulkan",
                     "Enable Vulkan validation layers")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
@@ -89,6 +96,16 @@ std::unique_ptr<VulkanProvider> VulkanProvider::Create(const bool with_gpu_emula
   if (REXCVAR_GET(ps4_driver_log)) {
     setenv("MESA_LOG_FILE", "/data/LibertyRecomp/logs/radv-driver.log", 1);
     Ps4VulkanInitTrace("driver-log", 1);
+  }
+  // [ps4 slim 27] Log 035: the UI thread sat in vkQueueSubmit for 7.1 s and
+  // 17.8 s and the driver's log said nothing about it.
+  if (const int32_t period = REXCVAR_GET(ps4_driver_watchdog_s)) {
+    setenv("ORBIS_WATCHDOG", std::to_string(period).c_str(), 1);
+    Ps4VulkanInitTrace("driver-watchdog", uint32_t(period));
+  }
+  if (REXCVAR_GET(ps4_driver_trace)) {
+    setenv("ORBIS_DRM_TRACE", "1", 1);
+    Ps4VulkanInitTrace("driver-trace", 1);
   }
 #endif
   std::unique_ptr<VulkanProvider> provider(new VulkanProvider());
