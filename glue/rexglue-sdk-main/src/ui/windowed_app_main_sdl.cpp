@@ -803,7 +803,7 @@ static void Ps4Profiler() {
         // A/B variant now switches test 19: the game's Sleep(0) yields (A) or naps (B).
         rex::frame_stats::g_ps4_t18.store(true, std::memory_order_relaxed);
         rex::frame_stats::g_ps4_ab_a.store(variant == 0, std::memory_order_relaxed);
-        REXLOG_WARN("ps4 test 25 Sleep(0): {}", variant == 0 ? "audio wake-up, polling time A (variant A)"
+        REXLOG_WARN("ps4 test 26 Sleep(0): {}", variant == 0 ? "audio wake-up, polling time A (variant A)"
                                                              : "always yield (variant B)");
         const bool short_waits = REXCVAR_GET(ps4_short_waits);
         rex::thread::g_ps4_short_waits.store(short_waits, std::memory_order_relaxed);
@@ -976,6 +976,32 @@ static void Ps4Profiler() {
         rex::ps5diag::SampleThreadStacks(
             rex::frame_stats::g_game_main_thread.load(std::memory_order_relaxed), "main-stuck", 2,
             150);
+      }
+    }
+    {
+      // [ps4 slim 26] The UI thread stuck in one step of a paint for over a
+      // second: which step, once when noticed and once when it ends.
+      static const char* stalled_stage = nullptr;
+      static int64_t stalled_since_ns = 0;
+      const char* stage = rex::frame_stats::g_ps4_ui_stage.load(std::memory_order_relaxed);
+      const int64_t stage_ns = rex::frame_stats::g_ps4_ui_stage_ns.load(std::memory_order_relaxed);
+      const int64_t now_ns = rex::frame_stats::NowNs();
+      if (stalled_stage && stage_ns != stalled_since_ns) {
+        REXLOG_WARN("ps4 ui stall: '{}' ended after {} ms; game frames kept coming: {}",
+                    stalled_stage, (stage_ns - stalled_since_ns) / 1000000,
+                    now_ns - rex::frame_stats::g_last_present_ns.load(std::memory_order_acquire) <
+                            300000000 ? "yes" : "no");
+        stalled_stage = nullptr;
+      }
+      if (!stalled_stage && stage && stage_ns && now_ns - stage_ns >= 1000000000) {
+        stalled_stage = stage;
+        stalled_since_ns = stage_ns;
+        int64_t held_ns = 0;
+        uintptr_t caller = 0;
+        const uint32_t owner = rex::ui::vulkan::Ps4VulkanQueueOwner(&held_ns, &caller);
+        REXLOG_WARN("ps4 ui stall: the UI thread has been in '{}' for {} ms; Vulkan queue holder "
+                    "tid {} for {} ms (0 = free)",
+                    stage, (now_ns - stage_ns) / 1000000, owner, held_ns / 1000000);
       }
     }
     if (REXCVAR_GET(ps4_freeze_snapshots)) {

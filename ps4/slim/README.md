@@ -246,3 +246,11 @@ Log 033 (test 24): A 19.6 FPS, B 18.9; the driver log still counted ~50 presents
 - The generic continuous-repaint request follows the same rule on PS4: with `ps4_ui_idle_repaint` off it is made only while something of the UI is visible or interactive (or in variant B with `ps4_ab_b_idle_repaint`).
 - Log line every 10 s: `ps4 ui draws (10 s): N draws; of them ... visible, ... interactive, ... queued input`.
 - Package title "GTA IV Slim test 25". The toml is unchanged from test 24.
+
+## Slim test 26
+
+Log 034 (test 25): `ps4 ui draws`: 480 to 510 draws per 10 s in both variants, every one "with something visible" (4 dialogs, 0 interactive), so test 25's rule never applied; A 19.4 FPS, B 18.3 with identical behaviour (the A/B noise is about 1 FPS). Driver log: two 5 s windows with 0 presents while the recorder kept submitting (~20 a second), one around 13:02:15 and one after the benchmark; no freeze report, the game kept making frames.
+
+- Repaint rule without "visible": with `ps4_ui_idle_repaint` off, the UI repaints on the display's clock only while an interactive window is up (or in variant B with `ps4_ab_b_idle_repaint`).
+- `rex::frame_stats::Ps4UiStage`: the UI thread marks its step in a paint (ui-tick-wait, paint-setup, acquire-image, submit-queue-lock, submit, after-submit, present-gpu-wait, present-queue-lock, present, after-present). The watchdog logs `ps4 ui stall: the UI thread has been in '<step>' for N ms` after 1 s, with the Vulkan queue holder, and `... ended after N ms`.
+- Package title "GTA IV Slim test 26".

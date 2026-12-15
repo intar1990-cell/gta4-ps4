@@ -283,4 +283,12 @@ inline void NotePresent() {
   g_presents.store(n + 1, std::memory_order_release);
 }
 
+// [ps4 slim 26] Where the UI thread is in a paint (nullptr = not painting).
+// Log 034: twice no present for 5 s while the game kept making frames.
+inline std::atomic<const char*> g_ps4_ui_stage{nullptr};
+inline std::atomic<int64_t> g_ps4_ui_stage_ns{0};
+inline void Ps4UiStage(const char* stage) {
+  g_ps4_ui_stage.store(stage, std::memory_order_relaxed);
+  g_ps4_ui_stage_ns.store(NowNs(), std::memory_order_relaxed);
+}
 }  // namespace rex::frame_stats

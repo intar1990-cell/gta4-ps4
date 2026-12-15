@@ -24,7 +24,7 @@
 #include <cstdio>
 #include <orbis/libkernel.h>
 #endif
-#if REX_PLATFORM_PS5
+#if REX_PLATFORM_PS5 || REX_PLATFORM_PS4
 #include <rex/frame_stats.h>
 #endif
 #include <rex/ui/presenter.h>
@@ -561,9 +561,18 @@ void Presenter::PaintFromUIThreadImpl(bool force_paint, bool display_opportunity
       // in a way so that the UI won't be stealing all the remaining GPU
       // resources if it's repainted continuously, and the window system itself
       // doesn't limit the frame rate.
+#if REX_PLATFORM_PS4
+      ::rex::frame_stats::Ps4UiStage("ui-tick-wait");
+#endif
       WaitForUITickFromUIThread();
 
+#if REX_PLATFORM_PS4
+      ::rex::frame_stats::Ps4UiStage("paint-begin");
+#endif
       paint_result = PaintAndPresent(draw_ui);
+#if REX_PLATFORM_PS4
+      ::rex::frame_stats::Ps4UiStage(nullptr);
+#endif
       if (paint_result == PaintResult::kPresented || paint_result == PaintResult::kPresentedSuboptimal)
         ui_paint_pending_ = false;
       if (paint_result == PaintResult::kNotPresentedRetry) {

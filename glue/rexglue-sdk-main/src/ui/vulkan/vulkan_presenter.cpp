@@ -1923,6 +1923,7 @@ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_draw
 #if REX_PLATFORM_PS4
   const bool ps4_ui_drawers_requested = execute_ui_drawers;
 #endif
+  rex::frame_stats::Ps4UiStage("paint-setup");
   const uint64_t paint_timing_begin = rex::chrono::Clock::QueryHostTickCount();
   if (paint_context_.present_options != ReadPresentModeOptions()) {
     REXLOG_INFO("VulkanPresenter: VSync policy changed; recreating swapchain on the UI thread");
@@ -2183,6 +2184,7 @@ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_draw
   gpu_flight::Record("present.acquire-begin", uint64_t(uintptr_t(paint_context_.swapchain)),
                      current_paint_submission_index, tv_trace_provenance.submitted_frame,
                      uint64_t(uintptr_t(acquire_semaphore)), diagnostic_swapchain_epoch_);
+  rex::frame_stats::Ps4UiStage("acquire-image");
   VkResult acquire_result = dfn.vkAcquireNextImageKHR(
       device, paint_context_.swapchain, acquire_timeout_nanoseconds, acquire_semaphore,
       VK_NULL_HANDLE, &swapchain_image_index);
@@ -2441,6 +2443,7 @@ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_draw
           }
           // Await the completion of the usage of the old guest output image and
           // its descriptors.
+          rex::frame_stats::Ps4UiStage("await-old-guest-image");
           paint_context_.submission_tracker.AwaitSubmissionCompletion(
               paint_context_.guest_output_image_paint_refs[guest_output_image_paint_ref_new_index]
                   .first);
@@ -2490,6 +2493,7 @@ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_draw
             // Need to replace immediately as a new image with the requested
             // size is needed.
             if (intermediate_image_ptr_ref) {
+              rex::frame_stats::Ps4UiStage("await-intermediate-image");
               paint_context_.submission_tracker.AwaitSubmissionCompletion(
                   paint_context_.guest_output_intermediate_image_last_submission);
               intermediate_image_ptr_ref.reset();
@@ -2583,6 +2587,7 @@ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_draw
           if (swapchain_effect_pipeline.swapchain_pipeline != VK_NULL_HANDLE &&
               swapchain_effect_pipeline.swapchain_format !=
                   paint_context_.swapchain_render_pass_format) {
+            rex::frame_stats::Ps4UiStage("await-effect-pipeline");
             paint_context_.submission_tracker.AwaitSubmissionCompletion(
                 paint_context_.guest_output_image_paint_last_submission);
             util::DestroyAndNullHandle(dfn.vkDestroyPipeline, device,
@@ -3014,10 +3019,12 @@ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_draw
     if (execute_ui_drawers) {
       ui_fence_acquisition = ui_submission_tracker_.AcquireFenceToAdvanceSubmission();
     }
+    rex::frame_stats::Ps4UiStage("submit-queue-lock");
     const uint64_t paint_submit_begin = rex::chrono::Clock::QueryHostTickCount();
     {
       const VulkanDevice::Queue::Acquisition queue_acquisition =
           vulkan_device_->AcquireQueue(vulkan_device_->queue_family_graphics_compute(), 0);
+      rex::frame_stats::Ps4UiStage("submit");
       gpu_flight::Record("present.submit-begin", uint64_t(uintptr_t(draw_command_buffer)),
                          current_paint_submission_index, tv_trace_provenance.submitted_frame,
                          swapchain_image_index, uint64_t(uintptr_t(fence_acqusition.fence())));
@@ -3045,6 +3052,7 @@ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_draw
           dfn.vkQueueSubmit(queue_acquisition.queue(), 1, &submit_info, fence_acqusition.fence());
 #endif
       if (submit_result == VK_SUCCESS) image_access.Commit();
+      rex::frame_stats::Ps4UiStage("after-submit");
       gpu_flight::Record("present.submit-end", uint64_t(uintptr_t(draw_command_buffer)),
                          current_paint_submission_index, tv_trace_provenance.submitted_frame,
                          swapchain_image_index, uint64_t(uintptr_t(present_semaphore)),
@@ -3172,12 +3180,14 @@ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_draw
   // on that lock. The PS4 present waits for the GPU (and the display) before
   // it flips. Wait for this paint's GPU work here first, without the queue
   // lock, so the recorder can keep submitting; then time the present itself.
+  rex::frame_stats::Ps4UiStage("present-gpu-wait");
   const int64_t ps4_gpu_wait_begin_ns = rex::frame_stats::NowNs();
   const bool ps4_paint_done_before =
       paint_context_.submission_tracker.IsSubmissionComplete(current_paint_submission_index);
   if (!ps4_paint_done_before && REXCVAR_GET(ps4_present_gpu_wait_unlocked)) {
     paint_context_.submission_tracker.AwaitSubmissionCompletion(current_paint_submission_index);
   }
+  rex::frame_stats::Ps4UiStage("present-queue-lock");
   const int64_t ps4_present_begin_ns = rex::frame_stats::NowNs();
 #endif
   const uint64_t paint_present_begin = rex::chrono::Clock::QueryHostTickCount();
@@ -3187,7 +3197,9 @@ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_draw
   {
     const VulkanDevice::Queue::Acquisition queue_acquisition =
         vulkan_device_->AcquireQueue(paint_context_.present_queue_family, 0);
+    rex::frame_stats::Ps4UiStage("present");
     present_result = dfn.vkQueuePresentKHR(queue_acquisition.queue(), &present_info);
+    rex::frame_stats::Ps4UiStage("after-present");
   }
 #if REX_PLATFORM_PS4
   {

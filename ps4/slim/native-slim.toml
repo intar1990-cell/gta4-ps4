@@ -122,7 +122,8 @@ ps4_audio_kick_hot_us_b = 150
 # driver counted ~50 presents a second for ~19 game frames; each is a paint submission, a
 # present and a polled GPU wait on the UI thread (the thread the freeze happens on), and the
 # measurement without shadows (log 032) showed the processor is full. true = the old behaviour.
-# While a menu, message or the FPS counter is visible it still repaints at the display's rate.
+# Since test 26: while a menu you can operate is open it still repaints at the display's rate;
+# messages and other text without controls are refreshed with the game's frames.
 ps4_ui_idle_repaint = false
 # Variant B of the automatic benchmark keeps the old repainting, so A - B is this change.
 # false = both variants follow ps4_ui_idle_repaint.

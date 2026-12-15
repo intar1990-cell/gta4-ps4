@@ -640,8 +640,7 @@ void ImGuiDrawer::Draw(UIDrawContext& ui_draw_context) {
   // on the display's clock only while something is visible or interactive.
   const bool ps4_repaint_now =
       REXCVAR_GET(ps4_ui_idle_repaint) ||
-      (!rex::frame_stats::Ps4AbA() && REXCVAR_GET(ps4_ab_b_idle_repaint)) || ps4_interactive ||
-      visible_ui_last_frame_;
+      (!rex::frame_stats::Ps4AbA() && REXCVAR_GET(ps4_ab_b_idle_repaint)) || ps4_interactive;
 #else
   const bool ps4_repaint_now = true;
 #endif
@@ -668,7 +667,7 @@ void ImGuiDrawer::Draw(UIDrawContext& ui_draw_context) {
       REXCVAR_GET(ps4_ui_idle_repaint) ||
       (!rex::frame_stats::Ps4AbA() && REXCVAR_GET(ps4_ab_b_idle_repaint));
   if (presenter_ && !dialogs_.empty() &&
-      (ps4_idle_repaint || ps4_interactive || visible_ui_last_frame_)) {
+      (ps4_idle_repaint || ps4_interactive)) {
     presenter_->RequestUIPaintFromUIThread();
   }
 #endif
