@@ -36,6 +36,17 @@
 #include <imgui.h>
 #include <imgui_internal.h>
 
+#if REX_PLATFORM_PS4
+#include <rex/cvar.h>
+#include <rex/frame_stats.h>
+REXCVAR_DEFINE_BOOL(ps4_ui_idle_repaint, true, "PS4",
+                    "[ps4 slim 24] Keep repainting and presenting at the display's rate while "
+                    "overlays exist but show nothing (false: present with the game's frames)");
+REXCVAR_DEFINE_BOOL(ps4_ab_b_idle_repaint, false, "PS4",
+                    "[ps4 slim 24] Variant B of the benchmark repaints at the display's rate "
+                    "whatever ps4_ui_idle_repaint says");
+#endif
+
 namespace rex {
 namespace ui {
 
@@ -614,7 +625,17 @@ void ImGuiDrawer::Draw(UIDrawContext& ui_draw_context) {
   // There is no SDL PS4 controller event source to wake the UI when a stick
   // moves. The native pad is polled from Draw() above, so keep active dialogs
   // painting and polling even when their widgets request on-demand repaint.
-  if (presenter_ && !dialogs_.empty()) {
+  // [ps4 slim 24] Log 031 (driver log): ~50 presents a second for ~19 game
+  // frames, each a paint submission, a present and a polled GPU wait on the
+  // UI thread. With ps4_ui_idle_repaint off, and nothing of the UI visible
+  // or interactive, the next paint comes with the game's next frame (which
+  // also polls the pad here). Variant B of the benchmark can keep the old
+  // behaviour (ps4_ab_b_idle_repaint).
+  const bool ps4_idle_repaint =
+      REXCVAR_GET(ps4_ui_idle_repaint) ||
+      (!rex::frame_stats::Ps4AbA() && REXCVAR_GET(ps4_ab_b_idle_repaint));
+  if (presenter_ && !dialogs_.empty() &&
+      (ps4_idle_repaint || ps4_interactive || visible_ui_last_frame_)) {
     presenter_->RequestUIPaintFromUIThread();
   }
 #endif

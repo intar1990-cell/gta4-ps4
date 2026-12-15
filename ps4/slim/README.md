@@ -230,3 +230,11 @@ Log 030 (test 22, 5 minutes): A (wake-up) 19.1 FPS, B (all yield) 19.6 FPS at ab
 - `ps4_gpu_stall_exit_ms = 20000` in the toml (was the default 5000).
 - `ps4_driver_log` (default false, true in the toml): `MESA_LOG_FILE=/data/LibertyRecomp/logs/radv-driver.log` before Vulkan starts.
 - Package title "GTA IV Slim test 23".
+
+## Slim test 24
+
+Log 031 (test 23): A (hot 150 us) 19.1 FPS, 1.3 s silence in 3 minutes; B (500) 19.3 FPS, 3.0 s in 2 minutes; no freeze. Driver log: 0 ms waited for the GPU, ~6.2 cores busy, ~50 presents a second for ~19 game frames. Log 032 (same build, `gta4_native_shadow_min_indices = 2000000000`, so the recorder skipped the sun shadow draws): A 24.4 FPS, B 21.6; recorder work 28 to 35 ms of a 39 to 48 ms frame, so the game's own threads limit then (render thread waits 12 to 16 ms on the main thread, main 8 to 14 ms on its job workers); with the recorder out of the way the shorter polling time is worth 2.8 FPS.
+
+- `ps4_ui_idle_repaint` (default true; false in the toml): the PS4-only "repaint while any dialog exists" request in `ImGuiDrawer::Draw` is made only while something of the UI is visible or interactive. Otherwise the next paint comes with the game's next frame.
+- `ps4_ab_b_idle_repaint` (true in the toml): variant B keeps the old repainting. Both variants use hot 150 us.
+- Shadows back on (`gta4_native_shadow_min_indices = 300`). Package title "GTA IV Slim test 24".
